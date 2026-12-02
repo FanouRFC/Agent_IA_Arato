@@ -30,10 +30,20 @@ const cle = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').re
 // Priorités : vocabulaire « priorité / secondaire / bonus ». Toute autre valeur reçue (ancien « haute / moyenne / basse »,
 // sans accent, majuscules, absente…) est ramenée à l'une des trois, sinon le menu s'affiche vide et la pastille reste violette.
 const PRIORITES = [
-  { v: 'priorité', l: 'Priorité', c: 'bg-red-500', t: 'text-red-700 bg-red-50' },
-  { v: 'secondaire', l: 'Secondaire', c: 'bg-purple-500', t: 'text-purple-700 bg-purple-50' },
-  { v: 'bonus', l: 'Bonus', c: 'bg-sky-400', t: 'text-sky-700 bg-sky-50' },
+  { v: 'priorité', l: 'Priorité', barres: 3,
+    c: 'bg-[#1E3A80] dark:bg-[#4F73C9]',
+    t: 'text-[#142A60]! bg-[#E8EDF7]! dark:text-[#B4C7F2]! dark:bg-[#4F73C9]/25!',
+    s: 'bg-[#1E3A80]! text-white! border-[#1E3A80]! dark:bg-[#4F73C9]! dark:border-[#4F73C9]!' },
+  { v: 'secondaire', l: 'Secondaire', barres: 2,
+    c: 'bg-[#3F9E8A] dark:bg-[#4DB8A1]',
+    t: 'text-[#185B4D]! bg-[#E6F4F1]! dark:text-[#8FE0CC]! dark:bg-[#4DB8A1]/20!',
+    s: 'bg-[#23695A]! text-white! border-[#23695A]! dark:bg-[#2F8F7A]! dark:border-[#2F8F7A]!' },
+  { v: 'bonus', l: 'Bonus', barres: 1,
+    c: 'bg-[#8DB6DE] dark:bg-[#7FA9D6]',
+    t: 'text-[#294F78]! bg-[#EAF2FA]! dark:text-[#B9D4F0]! dark:bg-[#7FA9D6]/20!',
+    s: 'bg-[#35628F]! text-white! border-[#35628F]! dark:bg-[#4A7FB5]! dark:border-[#4A7FB5]!' },
 ]
+
 const ALIAS_PRIO: Record<string, string> = {
   priorite: 'priorité', haute: 'priorité', high: 'priorité',
   secondaire: 'secondaire', moyenne: 'secondaire', medium: 'secondaire',
@@ -42,6 +52,15 @@ const ALIAS_PRIO: Record<string, string> = {
 const normPrio = (v: any): string => ALIAS_PRIO[cle(String(v ?? ''))] ?? 'secondaire'
 const normaliserCahier = (c: any) => { for (const t of c?.taches ?? []) t.priorite = normPrio(t.priorite); return c }
 const prio = (v: string) => PRIORITES.find((p) => p.v === normPrio(v)) ?? PRIORITES[1]!
+
+const RANG_PRIO: Record<string, number> = { 'priorité': 0, secondaire: 1, bonus: 2 }
+/** Tâches affichées par niveau : priorité > secondaire > bonus (ordre d'origine conservé à l'intérieur d'un même niveau). */
+const tachesTriees = computed(() =>
+  (cahier.value?.taches ?? [])
+    .map((t: any, idx: number) => ({ t, idx }))
+    .sort((a: any, b: any) => (RANG_PRIO[normPrio(a.t.priorite)] - RANG_PRIO[normPrio(b.t.priorite)]) || a.idx - b.idx)
+    .map((x: any) => x.t),
+)
 
 const open = ref<Set<number>>(new Set())
 const affecter = ref<number | null>(null)
@@ -213,10 +232,108 @@ function toggleDep(t: any, ordre: number) {
   t.depend_de = [...s]; save(t)
 }
 const STATUT_CAHIER: Record<string, { l: string; c: string }> = {
-  brouillon: { l: 'Brouillon', c: 'badge-amber' }, valide: { l: 'Validé', c: 'badge-green' }, partiel: { l: 'Partiel', c: 'badge-red' },
+  brouillon: { l: 'Brouillon', c: 'badge-slate' }, valide: { l: 'Validé', c: 'badge-green' }, partiel: { l: 'Partiel', c: 'badge-red' },
 }
+const confiance = (c: number) => (c >= 0.7 ? 'bg-[#3F9E8A]' : c >= 0.4 ? 'bg-[#8DB6DE]' : 'bg-slate-400')
 const STEPS = ['Déposer', 'Relire', 'Valider']
-const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purple-500' : 'bg-red-500')
+
+const AMB_VISIBLES = 3
+const ambOuvert = ref(false)
+const ambiguites = computed<string[]>(() => cahier.value?.ambiguites ?? [])
+const ambAffichees = computed(() => (ambOuvert.value ? ambiguites.value : ambiguites.value.slice(0, AMB_VISIBLES)))
+
+/** Style et sous-titre de chaque niveau (classes complètes pour que Tailwind les détecte). */
+const NIVEAU: Record<string, { titre: string; fond: string; desc: string }> = {
+  'priorité': {
+    titre: 'text-[#142A60]! dark:text-[#B4C7F2]!',
+    fond: 'bg-[#E8EDF7] text-[#142A60]! dark:bg-[#4F73C9]/25 dark:text-[#B4C7F2]!',
+    desc: 'À traiter en premier'
+  },
+  secondaire: {
+    titre: 'text-[#185B4D]! dark:text-[#8FE0CC]!',
+    fond: 'bg-[#E6F4F1] text-[#185B4D]! dark:bg-[#4DB8A1]/20! dark:text-[#8FE0CC]!',
+    desc: 'Important, après les priorités'
+  },
+  bonus: {
+    titre: 'text-[#294F78]! dark:text-[#B9D4F0]!',
+    fond: 'bg-[#EAF2FA]! text-[#294F78]! dark:bg-[#7FA9D6]/20! dark:text-[#B9D4F0]!',
+    desc: 'Si le temps le permet'
+  },
+}
+
+/** Groupes affichés (les niveaux vides disparaissent). `debut` garde une numérotation continue d'un groupe à l'autre. */
+const groupes = computed(() => {
+  let n = 0
+  return PRIORITES.map((p) => {
+    const taches = tachesTriees.value.filter((t: any) => normPrio(t.priorite) === p.v)
+    const g = { ...p, taches, debut: n, jours: taches.reduce((s: number, t: any) => s + (t.duree_estimee || 0), 0) }
+    n += taches.length
+    return g
+  }).filter((g) => g.taches.length)
+})
+
+const toutOuvert = computed(() => !!cahier.value?.taches.length && open.value.size >= cahier.value.taches.length)
+const toutBasculer = () => { open.value = toutOuvert.value ? new Set() : new Set(cahier.value.taches.map((t: any) => t.id)) }
+
+
+/* ───────── Historique : recherche, filtres, tri ───────── */
+type Statut = 'tous' | 'brouillon' | 'valide' | 'partiel'
+type Tri = 'recent' | 'ancien' | 'nom' | 'taches'
+
+const recherche = ref('')
+const filtreStatut = ref<Statut>('tous')
+const filtreProjet = ref('')
+const tri = ref<Tri>('recent')
+const toutVoir = ref(false)
+const LIMITE = 8
+
+const FILTRES: { v: Statut; l: string }[] = [
+  { v: 'tous', l: 'Tous' }, { v: 'brouillon', l: 'Brouillons' },
+  { v: 'valide', l: 'Validés' }, { v: 'partiel', l: 'Partiels' },
+]
+const TRIS: { v: Tri; l: string }[] = [
+  { v: 'recent', l: 'Plus récents' }, { v: 'ancien', l: 'Plus anciens' },
+  { v: 'nom', l: 'Nom du projet (A → Z)' }, { v: 'taches', l: 'Nombre de tâches' },
+]
+/** Pastille + barre latérale + badge de chaque statut (classes complètes pour Tailwind). */
+const STATUT_UI: Record<string, { pt: string; badge: string; txt: string }> = {
+  brouillon: { pt: 'bg-[#4F73C9]', badge: 'bg-[#E8EDF7] dark:bg-[#4F73C9]/25 dark:text-[#B4C7F2]!', txt: '#142A60' },
+  valide: { pt: 'bg-[#3F9E8A]', badge: 'bg-[#E6F4F1] dark:bg-[#4DB8A1]/20 dark:text-[#8FE0CC]!', txt: '#185B4D' },
+  partiel: { pt: 'bg-red-500', badge: 'bg-red-50 dark:bg-red-500/20 dark:text-red-200!', txt: '#991B1B' },
+}
+
+const projetsHistorique = computed<string[]>(() =>
+  [...new Set(cahiers.value.map((c) => c.nom_projet as string))].sort((a, b) => a.localeCompare(b, 'fr')))
+
+const nbStatut = (s: string) => s === 'tous' ? cahiers.value.length : cahiers.value.filter((c) => c.statut === s).length
+
+const cahiersFiltres = computed(() => {
+  const k = cle(recherche.value)
+  const liste = cahiers.value.filter((c) =>
+    (filtreStatut.value === 'tous' || c.statut === filtreStatut.value) &&
+    (!filtreProjet.value || c.nom_projet === filtreProjet.value) &&
+    (!k || cle(`${c.nom_projet} ${c.nom_fichier}`).includes(k)))
+  const date = (c: any) => new Date(c.date_depot).getTime() || 0
+  return liste.sort((a, b) =>
+    tri.value === 'ancien' ? date(a) - date(b)
+    : tri.value === 'nom' ? String(a.nom_projet).localeCompare(String(b.nom_projet), 'fr')
+    : tri.value === 'taches' ? (b.nb_taches || 0) - (a.nb_taches || 0)
+    : date(b) - date(a))
+})
+const cahiersVisibles = computed(() => toutVoir.value ? cahiersFiltres.value : cahiersFiltres.value.slice(0, LIMITE))
+const filtresActifs = computed(() => !!recherche.value.trim() || filtreStatut.value !== 'tous' || !!filtreProjet.value)
+function reinitialiserFiltres() { recherche.value = ''; filtreStatut.value = 'tous'; filtreProjet.value = ''; toutVoir.value = false }
+
+/** « Aujourd'hui », « Hier », « Il y a 3 j »… puis la date complète au survol. */
+function depuis(iso: string) {
+  const d = new Date(iso).getTime()
+  if (!d) return ''
+  const j = Math.floor((Date.now() - d) / 86400000)
+  return j <= 0 ? "Aujourd'hui" : j === 1 ? 'Hier' : j < 30 ? `Il y a ${j} j` : ''
+}
+
+
+
 </script>
 
 <template>
@@ -351,27 +468,120 @@ const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purpl
       </div>
     </section>
 
-    <section class="mt-8">
-      <h2 class="card-title">Historique</h2>
-      <div class="card mt-3 overflow-x-auto">
-        <table v-if="cahiers.length || busy" class="table-clean">
-          <thead><tr><th>Projet</th><th>Fichier</th><th>Déposé le</th><th>Tâches</th><th>Statut</th><th /></tr></thead>
-          <tbody><tr v-if="busy" class="bg-amber-50/50" aria-live="polite">
-            <td class="font-medium text-slate-900">{{ analyse.nom }}</td><td class="text-slate-600">{{ analyse.fichierNom }}</td>
-            <td class="text-slate-600">{{ fmtDateTime(new Date(analyse.depart).toISOString()) }}</td><td class="tabular-nums">…</td>
-            <td><span class="badge-amber">Analyse en cours · {{ secondes }} s</span></td><td />
-          </tr>
-          <tr v-for="c in cahiers" :key="c.id">
-            <td class="font-medium text-slate-900">{{ c.nom_projet }}</td><td class="text-slate-600">{{ c.nom_fichier }}</td>
-            <td class="text-slate-600">{{ fmtDateTime(c.date_depot) }}</td><td class="tabular-nums">{{ c.nb_taches }}</td>
-            <td><span :class="STATUT_CAHIER[c.statut]?.c ?? 'badge-slate'">{{ STATUT_CAHIER[c.statut]?.l ?? c.statut }}</span></td>
-            <td class="text-right whitespace-nowrap"><button v-if="c.statut !== 'valide'" class="btn-secondary btn-sm mr-2" @click="reprendre(c.id)">Reprendre</button>
-              <button class="btn-danger btn-sm" :aria-label="`Supprimer l'entrée ${c.nom_projet}`" @click="aSupprimer = c"><Icon name="trash" :size="13" /> Supprimer</button></td>
-          </tr></tbody>
-        </table>
-        <EmptyState v-else icon="file" title="Aucun cahier déposé" text="Les cahiers que vous déposez apparaissent ici, avec leur statut." />
+    <section class="mt-10" aria-labelledby="hist-titre">
+  <!-- En-tête -->
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 id="hist-titre" class="card-title">Historique</h2>
+      <p class="mt-0.5 text-sm text-[#142A60]! dark:text-[#B4C7F2]">
+        <b class="tabular-nums">{{ cahiersFiltres.length }}</b>
+        {{ filtresActifs ? `résultat${cahiersFiltres.length > 1 ? 's' : ''} sur ${cahiers.length}` : `cahier${cahiers.length > 1 ? 's' : ''} déposé${cahiers.length > 1 ? 's' : ''}` }}
+      </p>
+    </div>
+  </div>
+
+  <div v-if="cahiers.length || busy" class="card mt-3 overflow-hidden">
+    <!-- Barre d'outils -->
+    <div class="space-y-3 border-b border-line bg-[#F3F5F9]/70 p-3 sm:p-4 dark:bg-white/5">
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Recherche -->
+        <div class="relative min-w-56 flex-1">
+          <svg class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-azur" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input v-model="recherche" type="search" class="input w-full pl-9 pr-9 placeholder:text-[#4F6FA8]" placeholder="Rechercher un projet ou un fichier…" aria-label="Rechercher dans l'historique" />
+          <button v-if="recherche" type="button" class="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-lg leading-none text-slate-900 transition hover:bg-slate-200/70" aria-label="Effacer la recherche" @click="recherche = ''">×</button>
+        </div>
+
+        <!-- Filtre projet -->
+        <select v-model="filtreProjet" class="input w-auto! max-w-56 py-2 text-slate-900" :class="filtreProjet && 'border-azur! font-medium'" aria-label="Filtrer par projet">
+          <option value="">Tous les projets</option>
+          <option v-for="p in projetsHistorique" :key="p" :value="p">{{ p }}</option>
+        </select>
+
+        <!-- Tri -->
+        <select v-model="tri" class="input w-auto! py-2 text-slate-900" aria-label="Trier l'historique">
+          <option v-for="o in TRIS" :key="o.v" :value="o.v">{{ o.l }}</option>
+        </select>
       </div>
-    </section>
+
+      <!-- Filtres par statut, avec compteurs -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filtrer par statut">
+          <button v-for="f in FILTRES" :key="f.v" type="button" role="tab" :aria-selected="filtreStatut === f.v"
+            class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azur"
+            :class="filtreStatut === f.v ? 'border-[#1E3A80] bg-[#1E3A80] text-white dark:border-[#4F73C9] dark:bg-[#4F73C9]' : 'border-line bg-white text-slate-900 hover:border-azur'"
+            @click="filtreStatut = f.v; toutVoir = false">
+            <span v-if="f.v !== 'tous'" class="size-2 rounded-full" :class="STATUT_UI[f.v].pt" aria-hidden="true" />
+            {{ f.l }}
+            <span class="rounded-full px-1.5 text-xs font-semibold tabular-nums" :class="filtreStatut === f.v ? 'bg-white/20 text-white' : 'bg-[#E8EDF7] text-[#142A60]'">{{ nbStatut(f.v) }}</span>
+          </button>
+        </div>
+        <button v-if="filtresActifs" type="button" class="ml-auto text-sm font-medium text-azur underline decoration-2 underline-offset-4 hover:text-[#142A60]" @click="reinitialiserFiltres">Réinitialiser les filtres</button>
+      </div>
+    </div>
+
+    <!-- Liste -->
+    <ul class="divide-y divide-line" aria-live="polite">
+      <!-- Analyse en cours -->
+      <li v-if="busy" class="flex flex-wrap items-center gap-3 bg-[#EAF2FA]/70 px-4 py-3.5 dark:bg-[#7FA9D6]/10">
+        <span class="relative grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-azur via-primary to-violet-arato text-white"><Icon name="sparkles" :size="17" class="floaty" /></span>
+        <div class="min-w-0 flex-1 leading-tight">
+          <p class="truncate font-semibold text-slate-900">{{ analyse.nom }}</p>
+          <p class="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#294F78] dark:text-[#B9D4F0]"><Icon name="file" :size="12" />{{ analyse.fichierNom }}</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E8EDF7] px-2.5 py-1 text-xs font-semibold text-[#142A60]"><Icon name="refresh" :size="12" class="animate-spin" />Analyse en cours · {{ secondes }} s</span>
+      </li>
+
+      <li v-for="c in cahiersVisibles" :key="c.id" class="group relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 transition hover:bg-[#F3F5F9]/70 dark:hover:bg-white/5">
+        <!-- Barre de statut -->
+
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-[#E8EDF7]! text-[#142A60]! dark:bg-[#4F73C9]/25 dark:text-[#B4C7F2]"><Icon name="file" :size="18" /></span>
+
+        <div class="min-w-0 flex-1 basis-56 leading-tight">
+          <p class="truncate font-semibold text-slate-900!">{{ c.nom_projet }}</p>
+          <p class="mt-0.5 truncate text-xs text-[#294F78]! dark:text-[#B9D4F0]" :title="c.nom_fichier">{{ c.nom_fichier }}</p>
+        </div>
+
+        <div class="flex items-center gap-1.5 text-sm font-medium text-slate-900" :title="fmtDateTime(c.date_depot)">
+          <Icon name="calendar" :size="14" class="text-azur" />
+          <span>{{ depuis(c.date_depot) || fmtDateTime(c.date_depot) }}</span>
+        </div>
+
+        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="STATUT_UI[c.statut]?.badge ?? 'bg-[#E8EDF7] text-[#142A60]'" :style="{ color: STATUT_UI[c.statut]?.txt ?? '#142A60' }">
+          <span class="size-1.5 rounded-full" :class="STATUT_UI[c.statut]?.pt ?? 'bg-[#4F73C9]'" aria-hidden="true" />{{ STATUT_CAHIER[c.statut]?.l ?? c.statut }}
+        </span>
+
+        <div class="ml-auto flex items-center gap-2 whitespace-nowrap">
+          <button v-if="c.statut !== 'valide'" class="btn-primary btn-sm" @click="reprendre(c.id)">Reprendre <Icon name="right" :size="13" /></button>
+          <button class="btn-danger btn-sm" :aria-label="`Supprimer l'entrée ${c.nom_projet}`" @click="aSupprimer = c"><Icon name="trash" :size="13" /></button>
+        </div>
+      </li>
+    </ul>
+
+    <!-- Aucun résultat (filtres trop stricts) -->
+    <div v-if="!cahiersFiltres.length" class="px-6 py-12 text-center">
+      <span class="mx-auto grid size-12 place-items-center rounded-2xl bg-[#E8EDF7] text-[#142A60]">
+        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+      </span>
+      <p class="mt-4 font-semibold text-slate-900">Aucun cahier ne correspond</p>
+      <p class="mx-auto mt-1 max-w-sm text-sm text-[#142A60] dark:text-[#B4C7F2]">Essayez un autre mot-clé, ou retirez un filtre pour revoir tout l'historique.</p>
+      <button type="button" class="btn-secondary btn-sm mt-4" @click="reinitialiserFiltres">Réinitialiser les filtres</button>
+    </div>
+
+    <!-- Voir plus / moins -->
+    <div v-else-if="cahiersFiltres.length > LIMITE" class="flex items-center justify-between gap-3 border-t border-line bg-[#F3F5F9]/70 px-4 py-2.5 dark:bg-white/5">
+      <p class="text-sm font-medium text-slate-900">{{ cahiersVisibles.length }} sur {{ cahiersFiltres.length }} affichés</p>
+      <button type="button" class="inline-flex items-center gap-1.5 text-sm font-semibold text-azur hover:text-[#142A60]" :aria-expanded="toutVoir" @click="toutVoir = !toutVoir">
+        {{ toutVoir ? 'Voir moins' : `Voir les ${cahiersFiltres.length - LIMITE} autres` }}
+        <Icon name="down" :size="14" class="transition-transform duration-300" :class="toutVoir && 'rotate-180'" />
+      </button>
+    </div>
+  </div>
+
+  <!-- Historique vide -->
+  <div v-else class="card mt-3">
+    <EmptyState icon="file" title="Aucun cahier déposé" text="Les cahiers que vous déposez apparaissent ici, avec leur statut." />
+  </div>
+</section>
 
     <ConfirmModal :open="!!aSupprimer" title="Supprimer cette entrée ?" confirm-label="Supprimer" @confirm="supprimerEntree" @cancel="aSupprimer = null">
       <p>L'entrée « <b>{{ aSupprimer?.nom_projet }}</b> » sera retirée de l'historique des cahiers des charges.</p>
@@ -399,27 +609,83 @@ const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purpl
       </div>
     </div>
 
-    <div v-if="cahier.ambiguites.length" class="mt-4 rounded-2xl border border-purple-200 bg-purple-50 p-4">
-      <h3 class="flex items-center gap-2 text-sm font-semibold text-purple-900"><Icon name="alert" :size="16" /> Ambiguïtés et informations manquantes</h3>
-      <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-purple-900"><li v-for="a in cahier.ambiguites" :key="a">{{ a }}</li></ul>
+    <section v-if="ambiguites.length" class="rise mt-4 overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-sm" aria-labelledby="amb-titre">
+  <!-- En-tête -->
+  <header class="flex items-center gap-3 border-b border-purple-100 px-4 py-3.5">
+    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-purple-100 text-purple-700"><Icon name="alert" :size="18" /></span>
+    <div class="min-w-0 flex-1 leading-tight">
+      <h3 id="amb-titre" class="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+        Points à clarifier
+        <span class="rounded-full bg-purple-600 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">{{ ambiguites.length }}</span>
+      </h3>
+      <p class="mt-0.5 text-xs text-slate-500">L'agent a détecté des zones floues ou des informations manquantes dans le document.</p>
     </div>
+  </header>
+
+  <!-- Liste -->
+  <ul class="divide-y divide-purple-100/70">
+    <li v-for="(a, i) in ambAffichees" :key="i" class="flex items-start gap-3 px-4 py-3 transition hover:bg-purple-50/40">
+      <span class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-purple-100 text-xs font-semibold tabular-nums text-purple-700">{{ i + 1 }}</span>
+      <p class="text-sm leading-relaxed text-slate-700">{{ a }}</p>
+    </li>
+  </ul>
+
+  <!-- Pied : voir plus / moins + conseil -->
+  <footer class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-purple-100 bg-slate-50/60 px-4 py-2.5">
+    <button v-if="ambiguites.length > AMB_VISIBLES" type="button"
+      class="inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-purple-700 transition hover:text-purple-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-500"
+      :aria-expanded="ambOuvert" @click="ambOuvert = !ambOuvert">
+      {{ ambOuvert ? 'Voir moins' : `Voir les ${ambiguites.length - AMB_VISIBLES} autre${ambiguites.length - AMB_VISIBLES > 1 ? 's' : ''}` }}
+      <Icon name="down" :size="14" class="transition-transform duration-300" :class="ambOuvert && 'rotate-180'" />
+    </button>
+    <p class="text-xs text-slate-500 sm:ml-auto">Précisez-les dans la description des tâches concernées avant de valider.</p>
+  </footer>
+</section>
 
     <p v-if="sansMembre.length" class="mt-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert"><Icon name="alert" :size="16" class="mt-0.5 shrink-0" />
       <span><b>{{ sansMembre.length }} tâche{{ sansMembre.length > 1 ? 's' : '' }} sans membre affecté</b> : {{ sansMembre.map((t: any) => t.titre).join(', ') }}. Aucun ticket n'est envoyé tant que chaque tâche n'a pas au moins un membre : utilisez le bouton « Affecter ».</span></p>
     <p class="mb-4 mt-5 text-sm text-slate-600">Les membres sont affectés automatiquement selon leur profil et leur charge actuelle. Corrigez ce qui ne convient pas, puis validez.</p>
 
     <!-- Tâches en fil conducteur : une ligne verticale relie les étapes -->
+    <!-- Barre d'outils de la liste -->
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  <span v-for="g in groupes" :key="g.v" class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold" :class="NIVEAU[g.v].fond">
+  <span class="flex items-end gap-0.5" aria-hidden="true">
+  <span v-for="n in 3" :key="n" class="w-1 rounded-full" :class="[n <= g.barres ? g.c : 'bg-slate-200 dark:bg-white/15', n === 1 ? 'h-2.5' : n === 2 ? 'h-3.5' : 'h-4.5']" />
+</span>
+  {{ g.l }} · {{ g.taches.length }}
+</span>
+  <button type="button" class="btn-ghost btn-sm ml-auto" @click="toutBasculer">
+    <Icon name="down" :size="14" class="transition-transform duration-300" :class="toutOuvert ? 'rotate-180' : ''" />
+    {{ toutOuvert ? 'Tout replier' : 'Tout déplier' }}
+  </button>
+</div>
+
+<div class="space-y-8">
+  <section v-for="g in groupes" :key="g.v" :aria-label="g.l">
+    <!-- En-tête de groupe -->
+    <header class="mb-3 flex items-center gap-3">
+      <span class="size-2.5 shrink-0 rounded-full" :class="g.c" aria-hidden="true" />
+      <h3 class="text-sm font-semibold" :class="NIVEAU[g.v].titre">{{ g.l }}</h3>
+      <span class="hidden text-xs text-slate-500 sm:inline">{{ NIVEAU[g.v].desc }}</span>
+      <span class="h-px flex-1 bg-line" aria-hidden="true" />
+      <span class="text-xs tabular-nums text-slate-500">{{ g.taches.length }} tâche{{ g.taches.length > 1 ? 's' : '' }} · {{ g.jours }} j</span>
+    </header>
+
     <ol class="relative space-y-3">
-      <span v-if="cahier.taches.length > 1" class="absolute bottom-6 left-[1.1rem] top-6 w-px bg-gradient-to-b from-brand-300 via-purple-300 to-sky-300" aria-hidden="true" />
-      <li v-for="(t, i) in cahier.taches" :key="t.id" class="rise relative flex gap-3" :class="affecter === t.id && 'z-40'" :style="{ animationDelay: Math.min(Number(i), 10) * 60 + 'ms' }">
-        <span class="relative z-10 mt-3 grid size-9 shrink-0 place-items-center rounded-full border-2 border-white text-xs font-semibold text-white shadow" :class="prio(t.priorite).c">{{ Number(i) + 1 }}</span>
+      <span v-if="g.taches.length > 1" class="absolute bottom-6 left-[1.1rem] top-6 w-px bg-line" aria-hidden="true" />
+      <li v-for="(t, k) in g.taches" :key="t.id" class="rise relative flex gap-3" :class="affecter === t.id && 'z-40'" :style="{ animationDelay: Math.min(k, 10) * 60 + 'ms' }">
+        <span class="relative z-10 mt-3 grid size-9 shrink-0 place-items-center rounded-full border-2 border-white text-xs font-semibold tabular-nums text-white shadow" :class="g.c">{{ g.debut + k + 1 }}</span>
+
         <div class="card min-w-0 flex-1 transition hover:shadow-pop" :class="open.has(t.id) && 'ring-2 ring-brand-500/20'">
+          <!-- Ligne principale -->
           <div class="flex flex-wrap items-center gap-3 px-4 py-3">
             <button class="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-brand-50 hover:text-brand-700" :aria-expanded="open.has(t.id)" aria-label="Déplier" @click="toggle(t.id)">
               <Icon name="down" :size="16" class="transition-transform duration-300" :class="open.has(t.id) ? '' : '-rotate-90'" /></button>
             <input v-model="t.titre" class="input min-w-48 flex-1 border-transparent! bg-transparent! font-medium shadow-none! hover:border-slate-300!" aria-label="Titre de la tâche" @change="save(t)" />
             <select v-model="t.priorite" class="input w-auto! py-1.5" :class="prio(t.priorite).t" aria-label="Priorité" @change="save(t)"><option v-for="p in PRIORITES" :key="p.v" :value="p.v">{{ p.l }}</option></select>
-            <!-- Affectation : un ou plusieurs membres, directement depuis la ligne -->
+
+            <!-- Affectation -->
             <div class="relative" @click.stop>
               <button type="button" class="inline-flex items-center gap-2 rounded-xl border bg-white px-2.5 py-1.5 text-sm transition hover:border-slate-400"
                 :class="affecter === t.id ? 'border-slate-900' : (membresDe(t).length ? 'border-line' : 'border-azur text-azur')" :aria-expanded="affecter === t.id" @click="affecter = affecter === t.id ? null : t.id">
@@ -438,30 +704,40 @@ const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purpl
                 <p class="mt-1 border-t border-line px-2 pt-2 text-xs text-slate-500">Chaque membre coché reçoit un e-mail à la validation.</p>
               </div>
             </div>
+
             <label class="flex items-center gap-1.5 text-sm text-slate-600">
+              <Icon name="calendar" :size="14" class="text-slate-400" />
               <input v-model.number="t.duree_estimee" type="number" min="1" class="input w-16! py-1.5 text-center" aria-label="Durée en jours" @change="save(t)" /> j</label>
             <button class="btn-ghost btn-sm text-red-600" aria-label="Supprimer la tâche" @click="remove(t)"><Icon name="trash" :size="15" /></button>
           </div>
-          <div v-if="t.depend_de?.length && !open.has(t.id)" class="flex flex-wrap items-center gap-1.5 rounded-b-2xl border-t border-line/70 bg-slate-50/60 px-4 py-1.5 text-xs text-slate-500">
+
+          <!-- Dépendances (aperçu quand la carte est repliée) -->
+          <div v-if="t.depend_de?.length && !open.has(t.id)" class="flex flex-wrap items-center gap-1.5 rounded-br-2xl border-t border-line/70 bg-slate-50/60 px-4 py-1.5 text-xs text-slate-500">
             <Icon name="link" :size="12" /> Dépend de <span v-for="d in t.depend_de" :key="d" class="badge-slate max-w-48 truncate">{{ titreDe(d) }}</span></div>
+
+          <!-- Détail -->
           <Transition name="fade">
-            <div v-show="open.has(t.id)" class="space-y-4 border-t border-line px-4 py-4">
-              <div><label class="label">Description</label><textarea v-model="t.description" rows="3" class="input" @change="save(t)" /></div>
+            <div v-show="open.has(t.id)" class="space-y-5 border-t border-line bg-slate-50/40 px-4 py-4">
+              <div><label class="label">Description</label><textarea v-model="t.description" rows="3" class="input bg-white" @change="save(t)" /></div>
+
               <div>
-                <p class="label">Critères d'acceptation <span class="font-normal text-slate-400">(générés à partir du document, modifiables)</span></p>
+                <p class="label flex flex-wrap items-center gap-2">Critères d'acceptation
+                  <span class="rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">{{ (t.criteres_acceptation || []).length }}/12</span>
+                  <span class="font-normal text-slate-400">générés à partir du document, modifiables</span></p>
                 <ul v-if="(t.criteres_acceptation || []).length" class="space-y-1.5">
                   <li v-for="(_c, i) in (t.criteres_acceptation as string[])" :key="i" class="flex items-center gap-2">
-                    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{{ Number(i) + 1 }}</span>
-                    <input v-model="t.criteres_acceptation[i]" class="input flex-1" maxlength="400" :aria-label="'Critère ' + (Number(i) + 1)" @change="save(t)" />
+                    <span class="grid size-6 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-slate-600 ring-1 ring-line">{{ Number(i) + 1 }}</span>
+                    <input v-model="t.criteres_acceptation[i]" class="input flex-1 bg-white" maxlength="400" :aria-label="'Critère ' + (Number(i) + 1)" @change="save(t)" />
                     <button class="btn-ghost btn-sm text-red-600" type="button" aria-label="Retirer le critère" @click="retirerCritere(t, Number(i))"><Icon name="trash" :size="14" /></button></li>
                 </ul>
-                <p v-else class="text-xs text-slate-500">Cette tâche n'a plus de critère : des critères par défaut, tirés de son énoncé, seront ajoutés à la validation.</p>
-                <button class="btn-secondary btn-sm mt-2" type="button" :disabled="(t.criteres_acceptation || []).length >= 12" @click="ajouterCritere(t)">Ajouter un critère</button>
+                <p v-else class="rounded-xl border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500">Cette tâche n'a plus de critère : des critères par défaut, tirés de son énoncé, seront ajoutés à la validation.</p>
+                <button class="btn-secondary btn-sm mt-2" type="button" :disabled="(t.criteres_acceptation || []).length >= 12" @click="ajouterCritere(t)"><Icon name="plus" :size="14" /> Ajouter un critère</button>
               </div>
-              <div class="grid gap-4 md:grid-cols-2">
+
+              <div class="grid gap-5 md:grid-cols-2">
                 <div>
                   <p class="label">Affectation <span class="font-normal text-slate-400">(proposée par l'IA, cliquez pour modifier)</span></p>
-                  <p v-if="t.profil_recommande" class="mb-2 text-xs text-slate-500">Profil recommandé : {{ t.profil_recommande }}</p>
+                  <p v-if="t.profil_recommande" class="mb-2 text-xs text-slate-500">Profil recommandé : <b class="font-medium text-slate-700">{{ t.profil_recommande }}</b></p>
                   <div class="flex flex-wrap gap-1.5">
                     <button v-for="m in membres" :key="m.id" type="button" :title="m.profil"
                       class="chip" :class="(t.membre_ids || []).includes(m.id) ? 'chip-on' : 'chip-off'"
@@ -477,20 +753,24 @@ const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purpl
                         <input type="checkbox" class="accent-brand-600" :checked="(t.depend_de || []).includes(o.ordre)" @change="toggleDep(t, o.ordre)" /><span class="truncate">{{ o.titre }}</span></label>
                     </div></details></div>
               </div>
-              <div class="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                <span><b>Priorité</b> : {{ t.raison_priorite || '—' }}</span>
+
+              <!-- Analyse de l'agent -->
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs text-slate-600">
+                <span class="flex items-center gap-1.5"><Icon name="sparkles" :size="13" class="text-azur" /><b>Priorité</b> : {{ t.raison_priorite || '—' }}</span>
                 <span class="flex items-center gap-1.5"><b>Confiance</b>
                   <span class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200"><span class="block h-full rounded-full transition-all duration-700" :class="confiance(t.niveau_confiance)" :style="{ width: t.niveau_confiance * 100 + '%' }" /></span>
-                  {{ Math.round(t.niveau_confiance * 100) }} %</span>
+                  <span class="tabular-nums">{{ Math.round(t.niveau_confiance * 100) }} %</span></span>
                 <span v-if="t.duree_proposee !== t.duree_estimee">Durée proposée par l'agent : {{ t.duree_proposee }} j</span>
               </div>
-              <p v-if="t.source_dans_document" class="border-l-2 border-brand-300 pl-3 text-xs text-slate-500">Source : « {{ t.source_dans_document }} »</p>
-              <p v-for="a in t.ambiguites" :key="a" class="flex items-start gap-1.5 text-xs text-purple-700"><Icon name="alert" :size="13" class="mt-0.5" />{{ a }}</p>
+              <p v-if="t.source_dans_document" class="border-l-2 border-brand-300 pl-3 text-xs italic text-slate-500">Source : « {{ t.source_dans_document }} »</p>
+              <p v-for="a in t.ambiguites" :key="a" class="flex items-start gap-1.5 rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs text-purple-800"><Icon name="alert" :size="13" class="mt-0.5 shrink-0" />{{ a }}</p>
             </div>
           </Transition>
         </div>
       </li>
     </ol>
+  </section>
+</div>
 
     <div class="sticky bottom-0 -mx-4 mt-6 flex flex-wrap items-center gap-3 border-t border-line bg-white/90 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
       <p class="text-sm text-slate-600"><b class="text-slate-900">{{ cahier.taches.length }}</b> tâches · <b class="text-slate-900">{{ totalJours }}</b> jours cumulés</p>
@@ -507,3 +787,4 @@ const confiance = (c: number) => (c >= 0.7 ? 'bg-sky-400' : c >= 0.4 ? 'bg-purpl
     </ConfirmModal>
   </template>
 </template>
+

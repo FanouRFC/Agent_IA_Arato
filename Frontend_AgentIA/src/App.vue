@@ -80,7 +80,7 @@ async function logout() {
     <!-- Barre latérale -->
     <div v-if="menuOpen" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-sm lg:hidden" @click="menuOpen = false" />
     <!-- Menu latéral : fixe, 18 rem + 1 cm de large, sans défilement interne -->
-    <aside class="sidebar z-40 flex-col text-slate-300 shadow-[8px_0_30px_-18px_rgb(15_33_60/0.6)] lg:flex" :class="menuOpen ? 'flex' : 'hidden'" aria-label="Menu principal">
+    <aside class="sidebar z-100 flex-col text-slate-300 shadow-[8px_0_30px_-18px_rgb(15_33_60/0.6)] lg:flex" :class="menuOpen ? 'flex' : 'hidden'" aria-label="Menu principal">
       <div class="relative flex items-center gap-3 px-6 pb-3 pt-5">
         <span class="grid size-14 place-items-center rounded-2xl shadow-lg">
           <img :src=LogoArato alt="Arato" class="size-14 object-contain" />

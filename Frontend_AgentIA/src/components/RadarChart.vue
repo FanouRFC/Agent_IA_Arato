@@ -36,16 +36,16 @@ const labelPos = (i: number) => {
   <svg :viewBox="`-90 -10 ${size + 180} ${size + 20}`" class="mx-auto w-full max-w-[32rem]" role="img" aria-label="Profil de qualité de l'agent">
     <defs>
       <linearGradient id="radar-fill" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#4F8B89" stop-opacity=".55" /><stop offset="1" stop-color="#1B355C" stop-opacity=".55" />
+        <stop offset="0" stop-color="#4A9081" stop-opacity=".55" /><stop offset="1" stop-color="#173360" stop-opacity=".55" />
       </linearGradient>
-      <linearGradient id="radar-line" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F8B89" /><stop offset="1" stop-color="#223E67" /></linearGradient>
+      <linearGradient id="radar-line" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4A9081" /><stop offset="1" stop-color="#1E3C6B" /></linearGradient>
     </defs>
-    <polygon v-for="r in anneaux" :key="r" :points="poly(axes.map(() => r))" fill="none" :stroke="r === 1 ? '#CCD1D8' : '#DFE4EC'" :stroke-dasharray="r === 1 ? '' : '3 4'" />
-    <line v-for="(_, i) in axes" :key="'l' + i" :x1="c" :y1="c" :x2="pt(i, 1)[0]" :y2="pt(i, 1)[1]" stroke="#DFE4EC" />
+    <polygon v-for="r in anneaux" :key="r" :points="poly(axes.map(() => r))" fill="none" :stroke="r === 1 ? '#CCD1D8' : '#DEE4ED'" :stroke-dasharray="r === 1 ? '' : '3 4'" />
+    <line v-for="(_, i) in axes" :key="'l' + i" :x1="c" :y1="c" :x2="pt(i, 1)[0]" :y2="pt(i, 1)[1]" stroke="#DEE4ED" />
     <g :style="{ transform: ready ? 'scale(1)' : 'scale(0.05)', transformOrigin: `${c}px ${c}px`, transition: 'transform 900ms cubic-bezier(.2,.8,.2,1)' }">
       <polygon :points="poly(valeurs)" fill="url(#radar-fill)" stroke="url(#radar-line)" stroke-width="2.5" stroke-linejoin="round" />
       <circle v-for="(a, i) in axes" :key="'p' + i" :cx="pt(i, valeurs[i] ?? 0)[0]" :cy="pt(i, valeurs[i] ?? 0)[1]" :r="hover === i ? 7 : 5"
-        :fill="a.value === null ? '#fff' : '#223E67'" :stroke="a.value === null ? '#CCD1D8' : '#fff'" stroke-width="2.5" class="cursor-pointer transition-all"
+        :fill="a.value === null ? '#fff' : '#1E3C6B'" :stroke="a.value === null ? '#CCD1D8' : '#fff'" stroke-width="2.5" class="cursor-pointer transition-all"
         @mouseenter="hover = i" @mouseleave="hover = null"><title>{{ a.label }} : {{ a.value === null ? 'pas encore de donnée' : Math.round(a.value * 100) + ' %' }}</title></circle>
     </g>
     <text v-for="(a, i) in axes" :key="'t' + i" :x="labelPos(i).x" :y="labelPos(i).y" :text-anchor="labelPos(i).anchor" dominant-baseline="middle"

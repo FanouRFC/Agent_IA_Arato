@@ -120,17 +120,20 @@ const bascule = (k: string) => { const n = new Set(ouverts.value); n.has(k) ? n.
 const longue = (t?: string) => (t?.length ?? 0) > 170
 void evoOuverts
 
+const confirmation = ref<{ id: number; decision: 'suivie' | 'rejetee' } | null>(null)
+const demanderDecision = (id: number, decision: 'suivie' | 'rejetee') => { confirmation.value = { id, decision } }
+const annulerDecision = () => { confirmation.value = null }
+
 async function decide(id: number, decision: 'suivie' | 'rejetee') {
   if (deciding.value.has(id)) return
-  const suivre = decision === 'suivie'
-  if (!(await confirmer.ask({ title: suivre ? 'Suivre cette recommandation ?' : 'Rejeter cette recommandation ?', message: suivre ? 'Elle sera marquée comme suivie et comptera dans l\'évaluation de l\'agent.' : 'Elle sera écartée et comptera comme rejetée dans l\'évaluation de l\'agent.', confirmLabel: suivre ? 'Suivre' : 'Rejeter' }))) return
   deciding.value = new Set(deciding.value).add(id)
   try {
     await post(`/recommandations/${id}/decision`, { decision })
-    if (d.value) d.value.recommandations = d.value.recommandations.filter((r: any) => r.id !== id)   // disparition immédiate
+    if (d.value) d.value.recommandations = d.value.recommandations.filter((r: any) => r.id !== id)
     toast.ok(decision === 'suivie' ? 'Recommandation suivie.' : 'Recommandation rejetée.')
   } catch (e: any) { toast.err(e.message) }
   const n = new Set(deciding.value); n.delete(id); deciding.value = n
+  confirmation.value = null
   derniere = ''; load()
 }
 
@@ -277,24 +280,78 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
               </template>
 
               <!-- Recommandations : suivre ou rejeter -->
-              <template v-else>
-                <p class="muted mb-1 mt-4">L'agent recommande, vous décidez : une recommandation se suit ou se rejette, elle ne se modifie pas.</p>
-                <TransitionGroup v-if="d.recommandations.length" tag="ul" name="liste">
-                  <li v-for="r in d.recommandations" :key="r.id" class="nx-reco">
-                    <div class="min-w-0">
-                      <RouterLink :to="`/tickets/${r.id_ticket}`">{{ tid(r.id_ticket) }} · {{ r.titre }}</RouterLink>
-                      <p class="break-anywhere">{{ r.texte }}</p>
-                      <p class="mt-1 text-xs text-slate-400">{{ (void now, ilYa(r.date)) }}</p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <button class="btn-primary btn-sm" :disabled="deciding.has(r.id)" @click="decide(r.id, 'suivie')"><Icon :name="deciding.has(r.id) ? 'refresh' : 'check'" :size="14" :class="deciding.has(r.id) && 'animate-spin'" /> Suivre</button>
-                      <button class="btn-secondary btn-sm" :disabled="deciding.has(r.id)" @click="decide(r.id, 'rejetee')"><Icon name="x" :size="14" /> Rejeter</button>
-                      <button class="btn-ghost btn-sm" @click="demander(`Donne-moi ton avis sur la recommandation pour ${tid(r.id_ticket)}.`)"><Icon name="sparkles" :size="13" /> Demander</button>
-                    </div>
-                  </li>
-                </TransitionGroup>
-                <p v-else class="py-6 text-slate-500">Aucune recommandation en attente de décision.</p>
-              </template>
+<template v-else>
+  <div class="mb-4 mt-4 flex items-start gap-3 rounded-xl border border-line bg-slate-50 px-4 py-3 text-sm text-slate-600">
+    <Icon name="sparkles" :size="16" class="mt-0.5 shrink-0 text-slate-400" />
+    <p><b class="font-semibold text-slate-800">L'agent recommande, vous décidez.</b>
+      « Suivre » compte positivement dans l'évaluation de l'agent, « Rejeter » l'écarte. Une recommandation ne se modifie pas.</p>
+  </div>
+
+  <TransitionGroup v-if="d.recommandations.length" tag="ul" name="liste" class="grid gap-3">
+    <li v-for="r in d.recommandations" :key="r.id"
+      class="rounded-2xl border bg-white p-4 transition-shadow hover:shadow-pop sm:p-5"
+      :class="confirmation?.id === r.id
+        ? (confirmation.decision === 'suivie' ? 'border-azur ring-2 ring-azur/20' : 'border-slate-400 ring-2 ring-slate-200')
+        : 'border-line'"
+      @keydown.esc="annulerDecision">
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <RouterLink :to="`/tickets/${r.id_ticket}`"
+          class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+          {{ tid(r.id_ticket) }} <Icon name="right" :size="12" />
+        </RouterLink>
+        <time class="text-xs text-slate-400">{{ (void now, ilYa(r.date)) }}</time>
+      </div>
+
+      <h3 class="break-anywhere mt-2.5 text-[1.02rem] font-semibold leading-snug text-slate-900">{{ r.titre }}</h3>
+
+      <p class="break-anywhere mt-1.5 text-[.9375rem] leading-7 text-slate-600"
+        :class="longue(r.texte) && !ouverts.has('c' + r.id) && 'line-clamp-3'">{{ r.texte }}</p>
+      <button v-if="longue(r.texte)" type="button" class="nx-plus mt-1" @click="bascule('c' + r.id)">
+        {{ ouverts.has('c' + r.id) ? 'Voir moins' : 'Voir plus' }}
+      </button>
+
+      <!-- Actions -->
+      <div class="mt-4 border-t border-line pt-4">
+        <!-- Étape 2 : confirmation dans la carte -->
+        <div v-if="confirmation?.id === r.id" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
+          <p class="text-sm text-slate-700">
+            <template v-if="confirmation.decision === 'suivie'">Marquer comme <b>suivie</b> ? Elle comptera dans l'évaluation de l'agent.</template>
+            <template v-else>Marquer comme <b>rejetée</b> ? Elle sera écartée de la liste.</template>
+          </p>
+          <div class="flex gap-2">
+            <button type="button" class="btn-secondary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" @click="annulerDecision">Annuler</button>
+            <button type="button" class="btn-primary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" autofocus
+              @click="decide(r.id, confirmation.decision)">
+              <Icon :name="deciding.has(r.id) ? 'refresh' : 'check'" :size="14" :class="deciding.has(r.id) && 'animate-spin'" />
+              Confirmer
+            </button>
+          </div>
+        </div>
+
+        <!-- Étape 1 : choix -->
+        <div v-else class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <button type="button" class="btn-primary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'suivie')">
+            <Icon name="check" :size="14" /> Suivre
+          </button>
+          <button type="button" class="btn-secondary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'rejetee')">
+            <Icon name="x" :size="14" /> Rejeter
+          </button>
+          <button type="button" class="nx-ask-ia justify-center sm:ml-auto"
+            @click="demander(`Donne-moi ton avis sur la recommandation pour ${tid(r.id_ticket)}.`)">
+            <Icon name="sparkles" :size="12" /> Demander à l'agent
+          </button>
+        </div>
+      </div>
+    </li>
+  </TransitionGroup>
+
+  <div v-else class="flex flex-col items-center gap-2 py-10 text-center">
+    <span class="grid size-11 place-items-center rounded-full bg-slate-100 text-slate-500"><Icon name="check" :size="20" /></span>
+    <p class="font-medium text-slate-800">Tout est à jour</p>
+    <p class="muted max-w-xs">Aucune recommandation en attente. L'agent vous en proposera de nouvelles dès qu'il détectera quelque chose.</p>
+  </div>
+</template>
             </div>
           </section>
         </template>

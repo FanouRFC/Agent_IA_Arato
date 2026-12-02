@@ -20,7 +20,8 @@ const confirmCloture = ref(false), busyCloture = ref(false)
 const criteres = computed<string[]>(() => d.value?.criteres_acceptation ?? [])
 const valides = computed<boolean[]>(() => d.value?.criteres_valides ?? [])
 const nbValides = computed(() => valides.value.filter(Boolean).length)
-/** Section de clôture visible UNIQUEMENT si l'avancement CRM est à 100 % ET tous les critères sont cochés (règle vérifiée aussi par le serveur). */
+const pctCrit = computed(() => (criteres.value.length ? Math.round((nbValides.value / criteres.value.length) * 100) : 0))
+/** Clôture visible UNIQUEMENT si l'avancement CRM est à 100 % ET tous les critères sont cochés (règle vérifiée aussi par le serveur). */
 const aCloturer = computed(() => !!d.value?.cloturable)
 const busyCritere = ref(false)
 async function cocher(i: number, valide: boolean) {
@@ -29,7 +30,7 @@ async function cocher(i: number, valide: boolean) {
   try { await put(`/tickets/${id}/criteres/${i}/validation`, { valide }); await load() } catch (e: any) { toast.err(e.message) }
   busyCritere.value = false
 }
-/** Clôture : décision du haut responsable, jamais automatique (le taux d'avancement et le statut sont indépendants). */
+/** Clôture : décision du haut responsable, jamais automatique. */
 async function cloturer() {
   busyCloture.value = true
   try {
@@ -43,11 +44,24 @@ async function cloturer() {
 
 async function load() {
   try { d.value = await api(`/tickets/${id}/analyse`); err.value = '' } catch (e: any) { err.value = e.message }
-  // La synthèse du projet : sert uniquement à savoir si l'agent a quelque chose à dire sur cette tâche (cloche)
   if (project.activeId) { try { syn.value = await api(`/projets/${project.activeId}/synthese`) } catch { /* facultatif */ } }
 }
-/** Date du jour (heure locale) au format AAAA-MM-JJ : aucune échéance antérieure ne peut être choisie. */
-const aujourdhui = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}` })()
+const iso = (n: Date) => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
+/** Date du jour (heure locale) : aucune échéance antérieure ne peut être choisie. */
+const aujourdhui = iso(new Date())
+const RAPIDES = [{ j: 1, l: '+1 jour' }, { j: 3, l: '+3 jours' }, { j: 7, l: '+1 semaine' }]
+/** Raccourci de report : à partir de l'échéance actuelle (ou d'aujourd'hui si elle est passée). */
+function rapide(j: number) {
+  const base = new Date(String(d.value?.ticket?.echeance).slice(0, 10) + 'T00:00:00')
+  const dep = base.getTime() > Date.now() ? base : new Date()
+  dep.setDate(dep.getDate() + j)
+  nouvelle.value = iso(dep)
+}
+const decalage = computed(() => {
+  if (!nouvelle.value || !d.value) return null
+  const a0 = new Date(String(d.value.ticket.echeance).slice(0, 10) + 'T00:00:00')
+  return Math.round((+new Date(nouvelle.value + 'T00:00:00') - +a0) / 86400000)
+})
 async function changeEcheance() {
   if (nouvelle.value && nouvelle.value < aujourdhui) { toast.err("La nouvelle échéance ne peut pas être antérieure à aujourd'hui."); confirm.value = false; return }
   busy.value = true
@@ -56,12 +70,12 @@ async function changeEcheance() {
     toast.ok('Échéance modifiée et inscrite au journal.')
     nouvelle.value = motif.value = ''
     confirm.value = false
-    await load()                      // la nouvelle échéance est déjà prise en compte par le serveur : affichage immédiat
-    setTimeout(load, 2500)            // puis affinage de l'IA
+    await load()
+    setTimeout(load, 2500)
   } catch (e: any) { toast.err(e.message); confirm.value = false }
   busy.value = false
 }
-usePolling(load, 5000)   // la page suit les événements CRM et le passage du temps
+usePolling(load, 5000)
 
 // Chronologie unique : statuts, motifs (attente / retard) et avancements déclarés
 const chrono = computed(() => {
@@ -73,7 +87,7 @@ const chrono = computed(() => {
 })
 const nbAttentes = computed(() => d.value?.historique.statuts.filter((h: any) => h.type_motif === 'attente').length ?? 0)
 
-/** Cloche : ce que la synthèse de l'agent contient sur CETTE tâche (recommandation, priorité, risque / prédiction). */
+/** Cloche : ce que la synthèse de l'agent contient sur CETTE tâche. */
 const signaux = computed(() => {
   const l: string[] = []
   const nbReco = (syn.value?.recommandations ?? []).filter((r: any) => r.id_ticket === id).length || (d.value?.recommandations ?? []).filter((r: any) => !r.decision).length
@@ -85,57 +99,77 @@ const signaux = computed(() => {
   return l
 })
 const paragraphes = computed(() => String(d.value?.ticket?.description ?? '').split(/\n+/).map((p: string) => p.trim()).filter(Boolean))
-const ACCENT: Record<string, string> = { en_retard: '#FF5A36', a_surveiller: '#F2A93B', ferme: '#94A3BA' }
-const accent = computed(() => ACCENT[d.value?.calculs?.situation] ?? '#0A182C')
+const ACCENT: Record<string, string> = { en_retard: '#E8503A', a_surveiller: '#E9A23B', ferme: '#8A9BB5' }
+const accent = computed(() => ACCENT[d.value?.calculs?.situation] ?? '#2A9D8F')
 const a = computed(() => d.value?.analyse)
 const KIND: Record<string, { bg: string; ico: string; lib: string }> = {
-  statut: { bg: '#0A182C', ico: 'check', lib: 'Statut' },
-  avancement: { bg: '#6A83A9', ico: 'activity', lib: 'Avancement' },
-  attente: { bg: '#F2A93B', ico: 'clock', lib: 'Mise en attente' },
-  retard: { bg: '#FF5A36', ico: 'alert', lib: 'Retard' },
+  statut: { bg: '#163A8A', ico: 'check', lib: 'Statut' },
+  avancement: { bg: '#2A9D8F', ico: 'activity', lib: 'Avancement' },
+  attente: { bg: '#E9A23B', ico: 'clock', lib: 'Mise en attente' },
+  retard: { bg: '#E8503A', ico: 'alert', lib: 'Retard' },
 }
 const FILTRES = [
   { k: 'tout', l: 'Tout', vide: 'Aucun événement enregistré.' },
-  { k: 'statut', l: 'Statuts', vide: "Aucun changement de statut enregistré." },
+  { k: 'statut', l: 'Statuts', vide: 'Aucun changement de statut enregistré.' },
   { k: 'avancement', l: 'Avancements', vide: "Aucune mise à jour d'avancement enregistrée." },
-  { k: 'attente', l: 'Mises en attente', vide: "Ce ticket n'a jamais été mis en attente." },
+  { k: 'attente', l: 'Attentes', vide: "Ce ticket n'a jamais été mis en attente." },
   { k: 'retard', l: 'Retards', vide: "Aucun motif de retard n'a été renseigné pour ce ticket." },
 ]
 const filtre = ref('tout')
-const recentD = ref(true)          // tri : du plus récent au plus ancien (ou l'inverse)
+const recentD = ref(true)
+const toutVoir = ref(false)
+const LIMITE = 8
 const garde = (e: any, k: string) => k === 'tout' || e.kind === k
 const vus = computed(() => { const l = chrono.value.filter((e) => garde(e, filtre.value)); return recentD.value ? l : [...l].reverse() })
+const vusAff = computed(() => (toutVoir.value ? vus.value : vus.value.slice(0, LIMITE)))
 const nb = (k: string) => chrono.value.filter((e) => garde(e, k)).length
 const videMsg = computed(() => FILTRES.find((f) => f.k === filtre.value)?.vide ?? '')
-const jourLabel = (iso: string) => {
-  const j = new Date(iso); j.setHours(0, 0, 0, 0)
+const jourLabel = (s: string) => {
+  const j = new Date(s); j.setHours(0, 0, 0, 0)
   const t = new Date(); t.setHours(0, 0, 0, 0)
   const diff = Math.round((+t - +j) / 86400000)
-  return diff === 0 ? "Aujourd'hui" : diff === 1 ? 'Hier' : fmtDate(iso)
+  return diff === 0 ? "Aujourd'hui" : diff === 1 ? 'Hier' : fmtDate(s)
 }
-const jourSous = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long' })
+const jourSous = (s: string) => new Date(s).toLocaleDateString('fr-FR', { weekday: 'long' })
 const groupes = computed(() => {
   const m = new Map<string, { label: string; sous: string; items: any[] }>()
-  for (const e of vus.value) {
+  for (const e of vusAff.value) {
     const k = String(e.date).slice(0, 10)
     if (!m.has(k)) m.set(k, { label: jourLabel(e.date), sous: jourSous(e.date), items: [] })
     m.get(k)!.items.push(e)
   }
   return [...m.values()]
 })
-const heure = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const heure = (s: string) => new Date(s).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 const ETAPES = [{ k: 'nouveau', l: 'Nouveau' }, { k: 'ouvert', l: 'Ouvert' }, { k: 'en_cours', l: 'En cours' }, { k: 'ferme', l: 'Fermé' }]
 const etapeCourante = computed(() => { const st = d.value?.ticket.statut; const i = ETAPES.findIndex((x) => x.k === (st === 'en_attente' ? 'en_cours' : st)); return i < 0 ? 0 : i })
 const enAttente = computed(() => d.value?.ticket.statut === 'en_attente')
+const fait = (i: number) => i < etapeCourante.value || (i === etapeCourante.value && d.value?.ticket.statut === 'ferme')
 const dateEtape = (k: string) => {
   const h = d.value?.historique.statuts.filter((x: any) => x.statut === k && !x.type_motif).sort((x: any, y: any) => +new Date(x.date) - +new Date(y.date))[0]
   return h ? fmtDate(h.date) : ''
 }
+
+/* Classes Tailwind réutilisées (chaînes complètes pour que Tailwind les détecte) */
+const K = {
+  card: 'rounded-2xl border border-[#DDE6F0] bg-white shadow-[0_1px_2px_rgba(11,31,77,.04),0_8px_24px_-14px_rgba(11,31,77,.14)] dark:border-[#263558] dark:bg-[#121C33]',
+  ink: 'text-[#0B1F4D] dark:text-[#E8EEFB]',
+  muted: 'text-[#5D6F8F] dark:text-[#9FB0D0]',
+  mist: 'bg-[#F2F6FA] dark:bg-[#17233F]',
+  soft: 'bg-[#E6EEF8] dark:bg-[#1D2C4D]',
+  line: 'border-[#DDE6F0] dark:border-[#263558]',
+  ico: 'grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-[#163A8A] via-[#1F7AA0] to-[#5BBB8C] text-white',
+  h2: 'display text-[1.0625rem] font-semibold text-[#0B1F4D] dark:text-[#E8EEFB]',
+  champ: 'w-full rounded-[10px] border border-[#DDE6F0] bg-white px-3 py-2 text-sm text-[#0B1F4D] outline-none transition focus:border-[#2A9D8F] focus:ring-4 focus:ring-[#2A9D8F]/20 dark:border-[#263558] dark:bg-[#121C33] dark:text-[#E8EEFB]',
+}
 </script>
 
 <template>
-  <div class="nx mx-auto w-full">
-    <nav class="nx-crumb" aria-label="Fil d'Ariane"><RouterLink to="/tableau"><Icon name="left" :size="15" /> Tableau de bord</RouterLink><span aria-hidden="true">/</span><span class="font-semibold text-slate-900">Détails sur la tâche</span></nav>
+  <div class="mx-auto w-full max-w-6xl pb-12 text-[#0B1F4D] dark:text-[#E8EEFB]">
+    <nav class="mb-4 flex items-center gap-2 text-[13px]" :class="K.muted" aria-label="Fil d'Ariane">
+      <RouterLink to="/tableau" class="inline-flex items-center gap-1 rounded-full py-1 pl-1.5 pr-2.5 font-semibold text-[#1F5FA8] transition hover:bg-[#E6EEF8] dark:text-[#7FA9D6] dark:hover:bg-[#1D2C4D]"><Icon name="left" :size="15" /> Tableau de bord</RouterLink>
+      <span aria-hidden="true">/</span><span class="font-semibold" :class="K.ink">{{ tid(id) }}</span>
+    </nav>
 
     <div v-if="err" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
       <Icon name="alert" :size="16" /><span class="flex-1">{{ err }}</span>
@@ -143,70 +177,103 @@ const dateEtape = (k: string) => {
     </div>
 
     <template v-if="d">
-      <!-- CARTE PRINCIPALE : identité, cycle de vie, « Situation » (explication de l'agent) et faits clés -->
-      <header class="nx-card nx-main nx-in" :style="{ '--accent': accent }">
+      <!-- CARTE PRINCIPALE -->
+      <header class="relative mb-5 overflow-hidden px-5 pb-6 pt-7 sm:px-7" :class="K.card">
+        <span class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#163A8A] via-[#1F7AA0] to-[#5BBB8C]" aria-hidden="true" />
+
         <div class="flex flex-wrap items-start justify-between gap-6">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="nx-tk-id">{{ tid(id) }}</span>
+              <span class="rounded-lg bg-[#0B1F4D] px-2.5 py-1 text-xs font-bold tabular-nums text-white">{{ tid(id) }}</span>
               <StatutBadge :statut="d.ticket.statut" />
               <SituationBadge :situation="d.calculs.situation" :label="d.calculs.libelle" />
               <span v-if="a" :class="RISQUE[a.risque]?.cls ?? 'badge-slate'">{{ RISQUE[a.risque]?.label ?? a.risque }}</span>
             </div>
-            <h1 class="nx-tk-titre">{{ d.ticket.titre }}</h1>
+            <h1 class="display mt-3.5 max-w-3xl text-balance text-2xl font-bold leading-tight tracking-tight sm:text-[2rem]">{{ d.ticket.titre }}</h1>
           </div>
+
           <div class="flex items-center gap-4">
-            <!-- Cloche : visible seulement si la synthèse de l'agent contient une recommandation, une priorité ou une prédiction sur cette tâche -->
-            <div v-if="signaux.length" class="nx-bell-wrap">
-              <RouterLink to="/situation" class="nx-bell is-on" :aria-label="`L'agent a ${signaux.length} signal${signaux.length > 1 ? 'aux' : ''} sur cette tâche : ouvrir la synthèse`">
-                <Icon name="bell" :size="20" /><sup>{{ signaux.length }}</sup>
+            <!-- Cloche : visible au survol ET au clavier -->
+            <div v-if="signaux.length" class="group relative">
+              <RouterLink to="/situation" class="relative grid size-11 place-items-center rounded-[14px] text-[#163A8A] transition hover:bg-[#163A8A] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F] dark:text-[#8FB0FF]" :class="K.soft"
+                :aria-label="`L'agent a ${signaux.length} signal${signaux.length > 1 ? 'aux' : ''} sur cette tâche : ouvrir la synthèse`">
+                <Icon name="bell" :size="20" />
+                <span class="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-[#2A9D8F] px-1 text-[11px] font-bold text-white dark:border-[#121C33]">{{ signaux.length }}</span>
               </RouterLink>
-              <div class="nx-bell-tip" role="tooltip"><b>Dans la synthèse de l'agent</b><ul><li v-for="s in signaux" :key="s">{{ s }}</li></ul></div>
+              <div class="pointer-events-none absolute right-0 top-[calc(100%+10px)] z-50 w-72 -translate-y-1 rounded-xl bg-[#0B1F4D] p-3.5 text-[13px] text-white opacity-0 shadow-xl transition group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100" role="tooltip">
+                <b>Dans la synthèse de l'agent</b>
+                <ul class="mt-1.5 grid gap-1 text-[#CFE0F5]"><li v-for="s in signaux" :key="s">{{ s }}</li></ul>
+              </div>
             </div>
-            <div class="nx-ring">
-              <svg viewBox="0 0 80 80" class="size-24 -rotate-90" role="img" :aria-label="`Avancement ${d.ticket.avancement_declare} %`">
-                <circle cx="40" cy="40" r="32" fill="none" stroke="#EBEFF4" stroke-width="7" />
-                <circle cx="40" cy="40" r="32" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"
+
+            <!-- Anneau d'avancement -->
+            <div class="relative grid size-28 place-items-center drop-shadow-[0_4px_10px_rgba(42,157,143,.25)]">
+              <svg viewBox="0 0 80 80" class="size-full -rotate-90" role="img" :aria-label="`Avancement ${d.ticket.avancement_declare} %`">
+                <defs><linearGradient id="nx-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#163A8A" /><stop offset=".55" stop-color="#2A9D8F" /><stop offset="1" stop-color="#5BBB8C" /></linearGradient></defs>
+                <circle cx="40" cy="40" r="32" fill="none" class="stroke-[#E3EBF4] dark:stroke-[#263558]" stroke-width="7" />
+                <circle cx="40" cy="40" r="32" fill="none" :stroke="d.calculs.situation === 'en_retard' || d.calculs.situation === 'a_surveiller' ? accent : 'url(#nx-grad)'" stroke-width="7" stroke-linecap="round"
                   :stroke-dasharray="201" :stroke-dashoffset="201 - (201 * d.ticket.avancement_declare) / 100" style="transition: stroke-dashoffset 900ms ease" />
               </svg>
-              <b>{{ d.ticket.avancement_declare }}<small>%</small></b>
+              <div class="absolute text-center leading-none">
+                <b class="display text-[1.75rem] font-bold tabular-nums">{{ d.ticket.avancement_declare }}<small class="ml-px text-xs font-semibold" :class="K.muted">%</small></b>
+                <span class="mt-1 block text-[11px]" :class="K.muted">avancement</span>
+              </div>
             </div>
           </div>
         </div>
 
-        <ol class="nx-rail" aria-label="Cycle de vie du ticket">
-          <li v-for="(e, i) in ETAPES" :key="e.k" :class="[i < etapeCourante || (i === etapeCourante && d.ticket.statut === 'ferme') ? 'is-fait' : i === etapeCourante ? 'is-courant' : '', i === etapeCourante && enAttente && 'is-attente']">
-            <span class="nx-rail-pt"><Icon v-if="i < etapeCourante || (i === etapeCourante && d.ticket.statut === 'ferme')" name="check" :size="12" /><Icon v-else-if="i === etapeCourante && enAttente" name="clock" :size="12" /><template v-else>{{ i + 1 }}</template></span>
-            <span class="nx-rail-l">{{ i === etapeCourante && enAttente ? 'En attente' : e.l }}</span><span class="nx-rail-d">{{ dateEtape(e.k) }}</span>
+        <!-- Cycle de vie -->
+        <ol class="mb-6 mt-7 flex border-t pt-5" :class="K.line" aria-label="Cycle de vie du ticket">
+          <li v-for="(e, i) in ETAPES" :key="e.k" class="relative grid flex-1 justify-items-center gap-0.5 text-center" :aria-current="i === etapeCourante ? 'step' : undefined">
+            <span v-if="i > 0" class="absolute right-1/2 top-[13px] h-[3px] w-full rounded-full"
+              :class="fait(i - 1) || i === etapeCourante ? 'bg-gradient-to-r from-[#1F5FA8] to-[#2A9D8F]' : 'bg-[#DDE6F0] dark:bg-[#263558]'" aria-hidden="true" />
+            <span class="relative z-10 grid size-7 place-items-center rounded-full border-2 text-xs font-bold"
+              :class="fait(i) ? 'border-transparent bg-gradient-to-br from-[#1F5FA8] to-[#2A9D8F] text-white'
+                : i === etapeCourante && enAttente ? 'border-[#E9A23B] bg-white text-[#B97709] shadow-[0_0_0_5px_rgba(233,162,59,.18)] dark:bg-[#121C33]'
+                : i === etapeCourante ? 'border-[#2A9D8F] bg-white text-[#2A9D8F] shadow-[0_0_0_5px_rgba(42,157,143,.16)] dark:bg-[#121C33]'
+                : 'border-[#DDE6F0] bg-white text-[#5D6F8F] dark:border-[#263558] dark:bg-[#121C33] dark:text-[#9FB0D0]'">
+              <Icon v-if="fait(i)" name="check" :size="12" /><Icon v-else-if="i === etapeCourante && enAttente" name="clock" :size="12" /><template v-else>{{ i + 1 }}</template></span>
+            <span class="text-[13px] font-semibold max-sm:text-[11px]" :class="fait(i) || i === etapeCourante ? K.ink : K.muted">{{ i === etapeCourante && enAttente ? 'En attente' : e.l }}</span>
+            <span class="min-h-4 text-xs" :class="K.muted">{{ dateEtape(e.k) }}</span>
           </li>
         </ol>
 
-        <!-- Situation : l'explication de l'agent au responsable, intégrée à la carte principale -->
-        <div v-if="a?.analyse" class="nx-situation">
-          <p class="nx-situation-h"><Icon name="activity" :size="14" /> Situation</p>
+        <!-- Situation : explication de l'agent -->
+        <div v-if="a?.analyse" class="mb-6 max-w-3xl rounded-xl border-l-4 border-[#2A9D8F] bg-gradient-to-r from-[#EAF6F3] to-[#F2F7FB] px-4 py-3.5 text-[0.9rem] leading-relaxed text-[#1D3358] dark:from-[#4DB8A1]/15 dark:to-[#7FA9D6]/10 dark:text-[#C3D0EA]">
+          <p class="mb-1 flex items-center gap-1.5 text-[13px] font-bold text-[#2A9D8F]"><Icon name="activity" :size="14" /> Situation</p>
           <p>{{ a.analyse }}</p>
         </div>
 
-        <dl class="nx-faits">
-          <div><dt><Icon name="clock" :size="14" /> Échéance</dt><dd>{{ fmtDate(d.ticket.echeance) }}<small>{{ d.calculs.libelle }}</small></dd></div>
-          <div><dt><Icon name="user" :size="14" /> Membres</dt>
-            <dd v-if="d.membres.length" class="flex items-center gap-2.5"><span class="flex -space-x-2"><Avatar v-for="m in d.membres" :key="m.id" :nom="m.nom" :src="photoCrm(m.photo)" :size="28" ring /></span><span class="truncate">{{ d.membres.map((m: any) => m.nom).join(', ') }}</span></dd>
-            <dd v-else class="text-slate-400">Aucun membre rattaché</dd></div>
-          <div><dt><Icon name="link" :size="14" /> Dépend de</dt>
-            <dd class="flex flex-wrap gap-1.5"><template v-if="d.depend_de.length"><RouterLink v-for="x in d.depend_de" :key="x.id" :to="`/tickets/${x.id}`" class="badge-slate transition hover:bg-white">{{ tid(x.id) }}</RouterLink></template><span v-else class="font-normal text-slate-400">Aucune dépendance</span></dd></div>
-          <div><dt><Icon name="alert" :size="14" /> Bloque</dt>
-            <dd class="flex flex-wrap gap-1.5"><template v-if="d.bloque.length"><RouterLink v-for="x in d.bloque" :key="x.id" :to="`/tickets/${x.id}`" class="badge-amber transition hover:brightness-95">{{ tid(x.id) }}</RouterLink></template><span v-else class="font-normal text-slate-400">Aucune tâche bloquée</span></dd></div>
+        <!-- Faits clés -->
+        <dl class="grid grid-cols-1 overflow-hidden rounded-xl border sm:grid-cols-2 lg:grid-cols-4" :class="[K.line, K.mist]">
+          <div class="min-w-0 border-t px-4 py-3.5 first:border-t-0 sm:border-l sm:border-t-0 sm:first:border-l-0 max-lg:sm:nth-[n+3]:border-t max-lg:sm:nth-[3]:border-l-0" :class="K.line">
+            <dt class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold" :class="K.muted"><Icon name="clock" :size="14" /> Échéance</dt>
+            <dd class="text-[0.9rem] font-semibold">{{ fmtDate(d.ticket.echeance) }}<small class="block text-xs font-medium" :class="K.muted">{{ d.calculs.libelle }}</small></dd>
+          </div>
+          <div class="min-w-0 border-t px-4 py-3.5 sm:border-l sm:border-t-0 max-lg:sm:nth-[n+3]:border-t" :class="K.line">
+            <dt class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold" :class="K.muted"><Icon name="user" :size="14" /> Membres</dt>
+            <dd v-if="d.membres.length" class="flex items-center gap-2.5 text-[0.9rem] font-semibold"><span class="flex -space-x-2"><Avatar v-for="m in d.membres" :key="m.id" :nom="m.nom" :src="photoCrm(m.photo)" :size="28" ring /></span><span class="truncate">{{ d.membres.map((m: any) => m.nom).join(', ') }}</span></dd>
+            <dd v-else class="text-sm" :class="K.muted">Aucun membre rattaché</dd>
+          </div>
+          <div class="min-w-0 border-t px-4 py-3.5 sm:border-l-0 lg:border-l lg:border-t-0 max-lg:sm:nth-[n+3]:border-t" :class="K.line">
+            <dt class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold" :class="K.muted"><Icon name="link" :size="14" /> Dépend de</dt>
+            <dd class="flex flex-wrap gap-1.5"><template v-if="d.depend_de.length"><RouterLink v-for="x in d.depend_de" :key="x.id" :to="`/tickets/${x.id}`" class="badge-slate transition hover:brightness-95">{{ tid(x.id) }}</RouterLink></template><span v-else class="text-sm" :class="K.muted">Aucune dépendance</span></dd>
+          </div>
+          <div class="min-w-0 border-t px-4 py-3.5 sm:border-l sm:border-t-0 max-lg:sm:nth-[n+3]:border-t" :class="K.line">
+            <dt class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold" :class="K.muted"><Icon name="alert" :size="14" /> Bloque</dt>
+            <dd class="flex flex-wrap gap-1.5"><template v-if="d.bloque.length"><RouterLink v-for="x in d.bloque" :key="x.id" :to="`/tickets/${x.id}`" class="badge-amber transition hover:brightness-95">{{ tid(x.id) }}</RouterLink></template><span v-else class="text-sm" :class="K.muted">Aucune tâche bloquée</span></dd>
+          </div>
         </dl>
       </header>
 
-      <!-- CLÔTURE : visible seulement à 100 % d'avancement (CRM) avec tous les critères d'acceptation cochés ; décision humaine -->
-      <section v-if="aCloturer" class="nx-card nx-card-p nx-in nx-card-cloture" style="--i: 1" aria-labelledby="t-clo">
-        <div class="nx-cloture-corps">
-          <div class="flex items-start gap-3">
-            <span class="nx-ico"><Icon name="check" :size="17" /></span>
+      <!-- CLÔTURE : décision humaine -->
+      <section v-if="aCloturer" class="mb-5 rounded-2xl border-2 border-transparent bg-[linear-gradient(#fff,#fff),linear-gradient(135deg,#163A8A,#1F7AA0,#5BBB8C)] [background-clip:padding-box,border-box] [background-origin:border-box] p-6 dark:bg-[linear-gradient(#121C33,#121C33),linear-gradient(135deg,#163A8A,#1F7AA0,#5BBB8C)]" aria-labelledby="t-clo">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex min-w-64 flex-1 items-start gap-3">
+            <span :class="K.ico"><Icon name="check" :size="17" /></span>
             <div>
-              <h2 id="t-clo" class="font-semibold" style="font-family: var(--font-display); font-size: 1.0625rem">Clôturer la tâche</h2>
-              <p class="text-[13px] text-slate-500">L'avancement est de 100 % et les {{ criteres.length }} critères d'acceptation sont validés. Le ticket garde son statut « {{ STATUT[d.ticket.statut] }} » tant que vous n'avez pas validé sa clôture.</p>
+              <h2 id="t-clo" :class="K.h2">Cette tâche peut être clôturée</h2>
+              <p class="mt-0.5 text-[13px]" :class="K.muted">Avancement à 100 % et {{ criteres.length }} critère{{ criteres.length > 1 ? 's' : '' }} validé{{ criteres.length > 1 ? 's' : '' }}. Le ticket reste « {{ STATUT[d.ticket.statut] }} » tant que vous ne validez pas la clôture.</p>
             </div>
           </div>
           <button class="btn-primary" @click="confirmCloture = true">Clôturer la tâche</button>
@@ -214,93 +281,117 @@ const dateEtape = (k: string) => {
       </section>
 
       <!-- CRITÈRES D'ACCEPTATION -->
-      <section class="nx-card nx-card-p nx-in" style="--i: 1" aria-labelledby="t-crit">
-        <header class="nx-card-h"><span class="nx-ico"><Icon name="check" :size="17" /></span>
-          <div><h2 id="t-crit">Critères d'acceptation</h2><p>Conditions vérifiables à remplir pour considérer la tâche comme terminée</p></div>
-          <span class="nx-count" :title="nbValides + ' critère(s) validé(s) sur ' + criteres.length">{{ nbValides }}/{{ criteres.length }}</span></header>
-        <ol class="nx-criteres">
+      <section class="mb-5 p-5 sm:p-6" :class="K.card" aria-labelledby="t-crit">
+        <header class="mb-4 flex items-center gap-3.5 border-b pb-4" :class="K.line">
+          <span :class="K.ico"><Icon name="check" :size="17" /></span>
+          <div class="min-w-0 flex-1"><h2 id="t-crit" :class="K.h2">Critères d'acceptation</h2><p class="mt-0.5 text-[13px]" :class="K.muted">Conditions vérifiables pour considérer la tâche comme terminée</p></div>
+          <span class="rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#163A8A] dark:text-[#8FB0FF]" :class="K.soft" :title="`${nbValides} critère(s) validé(s) sur ${criteres.length}`">{{ nbValides }}/{{ criteres.length }}</span>
+        </header>
+        <div v-if="criteres.length" class="mb-4 h-1.5 overflow-hidden rounded-full" :class="K.soft" role="progressbar" :aria-valuenow="pctCrit" aria-valuemin="0" aria-valuemax="100" :aria-label="`${pctCrit} % des critères validés`">
+          <div class="h-full rounded-full bg-gradient-to-r from-[#1F5FA8] to-[#5BBB8C] transition-all duration-500" :style="{ width: pctCrit + '%' }" />
+        </div>
+        <ul v-if="criteres.length" class="grid gap-2">
           <li v-for="(c, i) in criteres" :key="i">
-            <label class="nx-crit-ligne" :class="valides[i] && 'nx-crit-ok'">
-              <input type="checkbox" class="nx-crit-case" :checked="valides[i]" :disabled="busyCritere || d.ticket.statut === 'ferme'"
+            <label class="flex items-start gap-3 rounded-xl border px-4 py-3 transition"
+              :class="[valides[i] ? 'border-[#BFE3D6] bg-[#F0FAF6] dark:border-[#2A9D8F]/40 dark:bg-[#2A9D8F]/10' : ['bg-white hover:border-[#1F5FA8] hover:bg-[#F2F6FA] dark:bg-[#121C33] dark:hover:bg-[#17233F]', K.line], (busyCritere || d.ticket.statut === 'ferme') ? 'cursor-not-allowed' : 'cursor-pointer']">
+              <input type="checkbox" class="mt-0.5 size-5 shrink-0 cursor-[inherit] accent-[#2A9D8F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F]" :checked="valides[i]" :disabled="busyCritere || d.ticket.statut === 'ferme'"
                 :aria-label="'Critère ' + (i + 1) + ' validé'" @change="cocher(i, ($event.target as HTMLInputElement).checked)" />
-              <span class="nx-crit-n">{{ i + 1 }}</span><p>{{ c }}</p>
+              <p class="flex-1 text-[0.9rem] leading-normal" :class="valides[i] ? 'text-[#4A6B63] line-through decoration-[#2A9D8F]/50 dark:text-[#9FB0D0]' : K.ink">{{ c }}</p>
             </label>
           </li>
-        </ol>
-        <p v-if="d.criteres_par_defaut" class="nx-crit-source">Critères proposés par défaut à partir de l'énoncé de la tâche.</p>
-        <p v-if="d.critere_source" class="nx-crit-source">Source dans le cahier des charges : « {{ d.critere_source }} »</p>
+        </ul>
+        <p v-else class="py-2 text-sm" :class="K.muted">Aucun critère défini pour cette tâche.</p>
+        <p v-if="d.criteres_par_defaut" class="mt-3.5 text-xs italic" :class="K.muted">Critères proposés par défaut à partir de l'énoncé de la tâche.</p>
+        <p v-if="d.critere_source" class="mt-2 text-xs italic" :class="K.muted">Source dans le cahier des charges : « {{ d.critere_source }} »</p>
       </section>
 
       <!-- DESCRIPTION et MODIFICATION côte à côte -->
-      <div class="nx-duo">
-        <section class="nx-card nx-card-p nx-in" style="--i: 1" aria-labelledby="t-desc">
-          <header class="nx-card-h"><span class="nx-ico"><Icon name="file" :size="17" /></span><div><h2 id="t-desc">Description de la tâche</h2><p>Ce qui est attendu pour cette tâche</p></div></header>
-          <div v-if="paragraphes.length" class="nx-desc">
-            <p v-for="(p, i) in paragraphes" :key="i" :class="i === 0 && 'lead'">{{ p }}</p>
+      <section class="mb-5 p-5 sm:p-6" :class="K.card" aria-labelledby="t-desc">
+          <header class="mb-4 flex items-center gap-3.5 border-b pb-4" :class="K.line"><span :class="K.ico"><Icon name="file" :size="17" /></span><div><h2 id="t-desc" :class="K.h2">Description de la tâche</h2><p class="mt-0.5 text-[13px]" :class="K.muted">Ce qui est attendu pour cette tâche</p></div></header>
+          <div v-if="paragraphes.length" class="grid max-w-[68ch] gap-3">
+            <p v-for="(p, i) in paragraphes" :key="i" class="leading-[1.7]" :class="i === 0 ? 'text-base font-medium ' + K.ink : 'text-[0.9rem] text-[#2C4166] dark:text-[#C3D0EA]'">{{ p }}</p>
           </div>
-          <p v-else class="nx-vide">Aucune description renseignée pour cette tâche.</p>
-          <footer class="nx-desc-pied">
-            <span><Icon name="clock" :size="13" /> Échéance {{ fmtDate(d.ticket.echeance) }}</span>
-            <span><Icon name="user" :size="13" /> {{ d.membres.length }} membre{{ d.membres.length > 1 ? 's' : '' }}</span>
-            <span><Icon name="link" :size="13" /> {{ d.depend_de.length }} dépendance{{ d.depend_de.length > 1 ? 's' : '' }}</span>
-            <span><Icon name="alert" :size="13" /> bloque {{ d.bloque.length }} tâche{{ d.bloque.length > 1 ? 's' : '' }}</span>
-          </footer>
-        </section>
+          <p v-else class="py-4 text-sm" :class="K.muted">Aucune description renseignée pour cette tâche.</p>
+      </section>
 
-        <section class="nx-card nx-card-p nx-in" style="--i: 2" aria-labelledby="t-mod">
-          <header class="nx-card-h"><span class="nx-ico"><Icon name="edit" :size="17" /></span><div><h2 id="t-mod">Modifier la tâche</h2><p>Le changement d'échéance est inscrit au journal</p></div></header>
-          <div class="nx-actuelle">
-            <div><p class="nx-eyebrow">Échéance actuelle</p><p class="nx-num mt-1">{{ fmtDate(d.ticket.echeance) }}</p></div>
+      <section class="mb-5 p-5 sm:p-6" :class="K.card" aria-labelledby="t-mod">
+          <header class="mb-4 flex items-center gap-3.5 border-b pb-4" :class="K.line"><span :class="K.ico"><Icon name="edit" :size="17" /></span><div><h2 id="t-mod" :class="K.h2">Modifier la tâche</h2><p class="mt-0.5 text-[13px]" :class="K.muted">Le changement d'échéance est inscrit au journal</p></div></header>
+          <div class="flex items-center justify-between gap-4 rounded-xl border px-4 py-3.5 sm:max-w-md" :class="[K.line, K.mist]">
+            <div><p class="text-xs font-semibold" :class="K.muted">Échéance actuelle</p><p class="display mt-0.5 text-xl font-bold">{{ fmtDate(d.ticket.echeance) }}</p></div>
             <SituationBadge :situation="d.calculs.situation" :label="d.calculs.libelle" />
           </div>
-          <fieldset :disabled="d.ticket.statut === 'ferme'" class="mt-5 grid gap-4 disabled:opacity-60">
-            <div class="nx-field"><label for="ech">Nouvelle date</label><input id="ech" v-model="nouvelle" type="date" class="input" :min="aujourdhui" /></div>
-            <div class="nx-field"><label for="mot">Motif <span class="font-normal text-slate-400">(obligatoire)</span></label>
-              <input id="mot" v-model="motif" class="input" placeholder="Ex. dépendance externe non livrée" /></div>
-            <button class="btn-primary w-full" :disabled="!nouvelle || nouvelle < aujourdhui || motif.trim().length < 3" @click="confirm = true">Modifier l'échéance</button>
-            <p v-if="nouvelle && nouvelle < aujourdhui" class="-mt-2 text-xs text-red-700" role="alert">Choisissez une date à partir d'aujourd'hui.</p>
+          <fieldset :disabled="d.ticket.statut === 'ferme'" class="mt-5 grid gap-4 disabled:opacity-60 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)_auto] lg:items-start lg:gap-5">
+            <div>
+              <p class="mb-1.5 text-[13px] font-semibold">Décaler de</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button v-for="r in RAPIDES" :key="r.j" type="button" class="rounded-full border bg-white px-3 py-1.5 text-[13px] font-semibold text-[#163A8A] transition hover:border-[#2A9D8F] hover:bg-[#E6EEF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F] dark:bg-[#121C33] dark:text-[#8FB0FF] dark:hover:bg-[#1D2C4D]" :class="K.line" @click="rapide(r.j)">{{ r.l }}</button>
+              </div>
+            </div>
+            <div>
+              <label for="ech" class="mb-1.5 block text-[13px] font-semibold">Ou choisir une date</label>
+              <input id="ech" v-model="nouvelle" type="date" :class="K.champ" :min="aujourdhui" />
+              <p v-if="decalage !== null && decalage !== 0 && nouvelle >= aujourdhui" class="mt-2 rounded-lg px-3 py-1.5 text-[13px]" :class="[K.soft, decalage < 0 && 'ring-1 ring-[#E9A23B]/50']">
+                {{ fmtDate(d.ticket.echeance) }} → <b>{{ fmtDate(nouvelle) }}</b> ({{ decalage > 0 ? '+' : '' }}{{ decalage }} j)
+              </p>
+              <p v-if="nouvelle && nouvelle < aujourdhui" class="mt-1.5 text-xs text-red-700" role="alert">Choisissez une date à partir d'aujourd'hui.</p>
+            </div>
+            <div>
+              <label for="mot" class="mb-1.5 block text-[13px] font-semibold">Motif <span class="font-normal" :class="K.muted">(obligatoire)</span></label>
+              <input id="mot" v-model="motif" :class="K.champ" placeholder="Ex. dépendance externe non livrée" />
+            </div>
+            <button class="btn-primary w-full whitespace-nowrap lg:mt-[1.65rem] lg:w-auto" :disabled="!nouvelle || nouvelle < aujourdhui || motif.trim().length < 3" @click="confirm = true">Modifier l'échéance</button>
           </fieldset>
-          <p v-if="d.ticket.statut === 'ferme'" class="mt-3 flex items-center gap-1.5 text-xs text-slate-500"><Icon name="lock" :size="12" /> Ticket fermé : l'échéance n'est plus modifiable.</p>
+          <p v-if="d.ticket.statut === 'ferme'" class="mt-3 flex items-center gap-1.5 text-xs" :class="K.muted"><Icon name="lock" :size="12" /> Ticket fermé : l'échéance n'est plus modifiable.</p>
         </section>
-      </div>
 
-      <!-- CHRONOLOGIE : une seule grande carte, sur toute la largeur -->
-      <section class="nx-card nx-chrono nx-in" style="--i: 3" aria-label="Chronologie du ticket">
-        <header class="nx-chrono-h">
-          <span class="nx-ico"><Icon name="history" :size="17" /></span>
-          <div><h2 class="font-semibold" style="font-family: var(--font-display); font-size: 1.0625rem">Chronologie du ticket</h2><p class="text-[13px] text-slate-500">Statuts, avancements, mises en attente et retards : filtrez par type</p></div>
-          <span class="nx-count !ml-1">{{ chrono.length }}</span>
-          <span v-if="nbAttentes" class="badge-amber">{{ nbAttentes }} mise{{ nbAttentes > 1 ? 's' : '' }} en attente</span>
-          <div class="nx-tabs ml-auto" role="tablist" aria-label="Filtrer la chronologie">
-            <button v-for="f in FILTRES" :key="f.k" type="button" role="tab" class="nx-tab" :aria-selected="filtre === f.k" @click="filtre = f.k">{{ f.l }}<b>{{ nb(f.k) }}</b></button>
-            <button type="button" class="nx-tab" :title="recentD ? 'Du plus récent au plus ancien' : 'Du plus ancien au plus récent'" @click="recentD = !recentD">{{ recentD ? '↓ Récent' : '↑ Ancien' }}</button>
+      <!-- CHRONOLOGIE -->
+      <section class="overflow-hidden" :class="K.card" aria-labelledby="t-chrono">
+        <header class="flex flex-wrap items-center gap-3.5 px-5 pb-4 pt-5 sm:px-6">
+          <span :class="K.ico"><Icon name="history" :size="17" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="t-chrono" :class="K.h2">Chronologie du ticket</h2>
+            <p class="mt-0.5 text-[13px]" :class="K.muted">{{ chrono.length }} événement{{ chrono.length > 1 ? 's' : '' }}<template v-if="nbAttentes"> · {{ nbAttentes }} mise{{ nbAttentes > 1 ? 's' : '' }} en attente</template></p>
           </div>
+          <button type="button" class="rounded-full px-3 py-1.5 text-xs font-semibold text-[#163A8A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F] dark:text-[#8FB0FF]" :class="K.soft" :title="recentD ? 'Du plus récent au plus ancien' : 'Du plus ancien au plus récent'" @click="recentD = !recentD">{{ recentD ? '↓ Récents d\'abord' : '↑ Anciens d\'abord' }}</button>
         </header>
-        <div class="nx-chrono-b">
+        <div class="overflow-x-auto border-b px-5 pb-4 sm:px-6" :class="K.line">
+          <div class="inline-flex gap-1 rounded-xl p-1" :class="K.soft" role="tablist" aria-label="Filtrer la chronologie">
+            <button v-for="f in FILTRES" :key="f.k" type="button" role="tab" :aria-selected="filtre === f.k"
+              class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 py-1.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F]"
+              :class="filtre === f.k ? 'bg-[#163A8A] text-white shadow-[0_2px_8px_-2px_rgba(22,58,138,.5)]' : K.muted + ' hover:text-[#0B1F4D] dark:hover:text-white'"
+              @click="filtre = f.k; toutVoir = false">{{ f.l }}<b class="rounded-full px-1.5 text-[11px] tabular-nums" :class="filtre === f.k ? 'bg-white/20' : 'bg-[#0B1F4D]/10 dark:bg-white/10'">{{ nb(f.k) }}</b></button>
+          </div>
+        </div>
+        <div class="p-5 sm:p-6">
           <template v-if="groupes.length">
-            <div v-for="g in groupes" :key="g.label" class="nx-jour">
-              <p class="nx-jour-l"><b>{{ g.label }}</b><span style="text-transform: capitalize; letter-spacing: 0; font-weight: 500">{{ g.sous }}</span></p>
-              <ol class="nx-ev-liste">
-                <li v-for="(e, i) in g.items" :key="g.label + i" class="nx-ev">
-                  <span class="nx-ev-dot" :style="{ background: KIND[e.kind]!.bg }"><Icon :name="KIND[e.kind]!.ico" :size="16" /></span>
-                  <div class="min-w-0">
-                    <div class="nx-ev-top"><span>{{ KIND[e.kind]!.lib }}</span><time>{{ heure(e.date) }}</time></div>
-                    <p v-if="e.kind === 'statut'">Passage à <b>{{ STATUT[e.h.statut] ?? e.h.statut }}</b></p>
+            <div v-for="g in groupes" :key="g.label" class="[&+&]:mt-6">
+              <p class="mb-3.5 flex items-baseline gap-2.5 text-[13px]" :class="K.muted"><b class="display text-[0.95rem] font-bold" :class="K.ink">{{ g.label }}</b><span class="capitalize">{{ g.sous }}</span></p>
+              <ol class="grid">
+                <li v-for="(e, i) in g.items" :key="g.label + i" class="relative grid grid-cols-[34px_1fr] gap-4 pb-4">
+                  <span v-if="i < g.items.length - 1" class="absolute bottom-0.5 left-4 top-9 w-0.5 rounded-full bg-[#DDE6F0] dark:bg-[#263558]" aria-hidden="true" />
+                  <span class="grid size-[34px] place-items-center rounded-full text-white ring-4 ring-white dark:ring-[#121C33]" :style="{ background: KIND[e.kind]!.bg }"><Icon :name="KIND[e.kind]!.ico" :size="15" /></span>
+                  <div class="min-w-0 rounded-xl border px-4 py-2.5 text-sm text-[#2C4166] dark:text-[#C3D0EA]" :class="[K.line, K.mist]">
+                    <div class="mb-0.5 flex items-center justify-between gap-2 text-xs font-bold text-[#163A8A] dark:text-[#8FB0FF]"><span>{{ KIND[e.kind]!.lib }}</span><time class="font-medium tabular-nums" :class="K.muted">{{ heure(e.date) }}</time></div>
+                    <p v-if="e.kind === 'statut'">Passage à <b :class="K.ink">{{ STATUT[e.h.statut] ?? e.h.statut }}</b></p>
                     <template v-else-if="e.kind === 'avancement'">
-                      <p>Avancement déclaré : <b>{{ e.a.ancienne }} %</b> → <b>{{ e.a.nouvelle }} %</b></p>
-                      <div class="nx-ev-bar"><i :style="{ width: e.a.nouvelle + '%' }" /></div>
+                      <p>Avancement déclaré : <b :class="K.ink">{{ e.a.ancienne }} %</b> → <b :class="K.ink">{{ e.a.nouvelle }} %</b></p>
+                      <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-[#DBE5F1] dark:bg-[#263558]"><div class="h-full rounded-full bg-gradient-to-r from-[#1F5FA8] to-[#5BBB8C]" :style="{ width: e.a.nouvelle + '%' }" /></div>
                     </template>
                     <template v-else>
-                      <p><b>{{ e.kind === 'attente' ? "Motif d'attente" : 'Motif de retard' }}</b> · {{ e.h.motif }}</p>
-                      <p v-if="e.h.date_resolution" class="!mt-1 text-xs text-slate-400">Archivé le {{ fmtDate(e.h.date_resolution) }}</p>
-                      <p v-else class="!mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"><Icon name="lock" :size="11" /> En cours (verrouillé)</p>
+                      <p><b :class="K.ink">{{ e.kind === 'attente' ? "Motif d'attente" : 'Motif de retard' }}</b> · {{ e.h.motif }}</p>
+                      <p v-if="e.h.date_resolution" class="mt-1 text-xs" :class="K.muted">Archivé le {{ fmtDate(e.h.date_resolution) }}</p>
+                      <p v-else class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"><Icon name="lock" :size="11" /> En cours (verrouillé)</p>
                     </template>
                   </div>
                 </li>
               </ol>
             </div>
+            <button v-if="vus.length > LIMITE" type="button" class="btn-secondary btn-sm mx-auto mt-4 flex" :aria-expanded="toutVoir" @click="toutVoir = !toutVoir">
+              {{ toutVoir ? 'Voir moins' : `Voir les ${vus.length - LIMITE} autres événements` }}
+              <Icon name="down" :size="14" class="transition-transform duration-300" :class="toutVoir && 'rotate-180'" />
+            </button>
           </template>
-          <div v-else class="py-10 text-center text-sm text-slate-500">
+          <div v-else class="py-10 text-center text-sm" :class="K.muted">
             <p>{{ videMsg }}</p>
             <button v-if="filtre !== 'tout' && chrono.length" type="button" class="btn-secondary btn-sm mt-3" @click="filtre = 'tout'">Afficher tous les événements ({{ chrono.length }})</button>
           </div>
@@ -320,7 +411,8 @@ const dateEtape = (k: string) => {
     </template>
 
     <div v-else-if="!err" class="space-y-4" role="status" aria-live="polite" aria-label="Chargement du ticket">
-      <div class="nx-skel" style="height: 22rem" /><div class="grid gap-4 md:grid-cols-2"><div class="nx-skel" style="height: 16rem" /><div class="nx-skel" style="height: 16rem" /></div>
+      <div class="h-88 animate-pulse rounded-2xl bg-[#E6EEF8] dark:bg-[#1D2C4D]" />
+      <div class="grid gap-4 md:grid-cols-2"><div class="h-64 animate-pulse rounded-2xl bg-[#E6EEF8] dark:bg-[#1D2C4D]" /><div class="h-64 animate-pulse rounded-2xl bg-[#E6EEF8] dark:bg-[#1D2C4D]" /></div>
     </div>
   </div>
 </template>

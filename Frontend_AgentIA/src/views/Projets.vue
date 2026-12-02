@@ -111,7 +111,7 @@ function entrer(p: Projet) {
             <!-- Anneau d'avancement -->
             <span class="relative grid size-16 shrink-0 place-items-center" :title="`Avancement moyen déclaré : ${p.avancement} %`">
               <svg viewBox="0 0 64 64" class="size-16 -rotate-90" aria-hidden="true">
-                <circle cx="32" cy="32" :r="R" fill="none" stroke="#E3E8F0" stroke-width="6" />
+                <circle cx="32" cy="32" :r="R" fill="none" stroke="#E2E8F1" stroke-width="6" />
                 <circle cx="32" cy="32" :r="R" fill="none" stroke="var(--color-brand-500)" stroke-width="6" stroke-linecap="round"
                   :stroke-dasharray="arc(p.avancement)" class="transition-all duration-700 ease-out" />
               </svg>

@@ -82,7 +82,7 @@ const avancements = computed(() => rows.value.filter((r) => r.statut !== 'ferme'
 // Charge par membre : tickets non fermés. Jauge circulaire fine + badge de charge (légère / modérée / élevée).
 const CAPACITE = 6
 const niveau = (n: number) => (n >= 5 ? { l: 'Élevée', cls: 'badge-red' } : n >= 3 ? { l: 'Modérée', cls: 'badge-amber' } : { l: 'Légère', cls: 'badge-slate' })
-const ABREGE: Record<string, string> = { nouveau: 'Nouv.', ouvert: 'Ouv.', en_cours: 'Cours', en_attente: 'Att.', retard: 'Ret.' }
+const ABREGE: Record<string, string> = { nouveau: 'Nouveau', ouvert: 'Ouvert', en_cours: 'En cours', en_attente: 'En attente', retard: 'En retard' }
 const COLS_CHARGE = [
   { k: 'nouveau', l: 'Nouveau' }, { k: 'ouvert', l: 'Ouvert' }, { k: 'en_cours', l: 'En cours' }, { k: 'en_attente', l: 'En attente' }, { k: 'retard', l: 'En retard' },
 ]
@@ -149,7 +149,7 @@ const equipe = (r: any) => (r.membre_ids ?? []).map((id: number) => roster.value
 
 
 <template>
-  <div class="nx">
+  <div class="nx nx-dash-page">
     <header class="nx-head nx-in">
       <div class="min-w-0 flex-1">
         <p class="nx-eyebrow mb-2">Suivi · {{ d ? d.projet.nom : 'Projet' }}</p>
@@ -187,7 +187,7 @@ const equipe = (r: any) => (r.membre_ids ?? []).map((id: number) => roster.value
             <button v-for="k in [
               { f: 'en_retard', l: 'En retard', v: stats.en_retard, n: stats.en_retard, i: 'alert', c: 'var(--nx-late)', t: 'Priorité' },
               { f: 'a_surveiller', l: 'À surveiller', v: stats.a_surveiller, n: stats.a_surveiller, i: 'clock', c: 'var(--nx-watch)', t: 'Proche' },
-              { f: 'en_attente', l: 'En attente', v: stats.par_statut.en_attente, n: stats.par_statut.en_attente, i: 'lock', c: '#C3CDDC', t: 'Bloquées' },
+              { f: 'en_attente', l: 'En attente', v: stats.par_statut.en_attente, n: stats.par_statut.en_attente, i: 'lock', c: 'var(--nx-wait)', t: 'Bloquées' },
               { f: 'ferme', l: 'Terminées', v: `${stats.par_statut.ferme}`, n: stats.par_statut.ferme, i: 'check', c: 'var(--nx-done)', t: `sur ${stats.total}` },
             ]" :key="k.f" type="button" class="nx-kpi" :class="filtre === k.f && 'is-on'" :aria-pressed="filtre === k.f"
               @click="filtre = filtre === k.f ? 'tous' : k.f" @mouseenter="survol = k.f === 'ferme' ? 'ferme' : k.f" @mouseleave="survol = ''">
@@ -214,12 +214,12 @@ const equipe = (r: any) => (r.membre_ids ?? []).map((id: number) => roster.value
         <header class="nx-card-h"><span class="nx-ico"><Icon name="users" :size="17" /></span><div><h2>Charge par membre</h2><p>Tickets non terminés, par membre et par statut</p></div></header>
         <div v-if="charge.length">
           <table class="nx-heat" aria-label="Charge par membre et par statut">
-            <colgroup><col style="width: 8.4rem"><col v-for="k in COLS_CHARGE" :key="k.k"><col style="width: 4.8rem"></colgroup>
-            <thead><tr><th /><th v-for="k in COLS_CHARGE" :key="k.k" scope="col" :class="k.k === 'retard' && 'late'">{{ ABREGE[k.k] }}</th><th scope="col">Charge</th></tr></thead>
+            <colgroup><col style="width: 7.4rem"><col v-for="k in COLS_CHARGE" :key="k.k"><col style="width: 4.8rem"></colgroup>
+            <thead><tr><th /><th v-for="k in COLS_CHARGE" :key="k.k" scope="col" :class="['s-' + k.k, k.k === 'retard' && 'late']"><span>{{ ABREGE[k.k] }}</span></th><th scope="col">Charge</th></tr></thead>
             <tbody>
               <tr v-for="c in charge" :key="c.id" :class="membreF === c.id && 'is-on'" :title="`${c.nom} : ${c.n} ticket(s) non terminé(s) · cliquer pour filtrer le tableau`" @click="membreF = membreF === c.id ? null : c.id">
                 <th scope="row"><span class="who"><Avatar :nom="c.nom" :src="c.photo" :size="26" /><span>{{ c.nom }}</span></span></th>
-                <td v-for="k in COLS_CHARGE" :key="k.k" class="c" :class="c.par[k.k] ? ['v', k.k === 'retard' && 'late', fort(c.par[k.k] ?? 0) && 'fort'] : 'z'" :style="c.par[k.k] ? intensite(c.par[k.k] ?? 0) : undefined">{{ c.par[k.k] || '·' }}</td>
+                <td v-for="k in COLS_CHARGE" :key="k.k" class="c" :class="c.par[k.k] ? ['v', 's-' + k.k, k.k === 'retard' && 'late', fort(c.par[k.k] ?? 0) && 'fort'] : 'z'" :style="c.par[k.k] ? intensite(c.par[k.k] ?? 0) : undefined">{{ c.par[k.k] || '·' }}</td>
                 <td><span class="badge" :class="c.niv.cls">{{ c.niv.l }}</span></td>
               </tr>
             </tbody>
@@ -278,7 +278,7 @@ const equipe = (r: any) => (r.membre_ids ?? []).map((id: number) => roster.value
             <input v-model="q" class="input pl-9" placeholder="Rechercher un ticket" aria-label="Rechercher un ticket" />
           </div>
           <div class="nx-filtres">
-            <button v-for="f in FILTRES" :key="f.k" type="button" class="nx-chip" :class="filtre === f.k && 'is-on'" :aria-pressed="filtre === f.k" @click="filtre = f.k">{{ f.l }} <i>{{ count(f.k) }}</i></button>
+            <button v-for="f in FILTRES" :key="f.k" type="button" class="nx-chip" :data-k="f.k" :class="filtre === f.k && 'is-on'" :aria-pressed="filtre === f.k" @click="filtre = f.k">{{ f.l }} <i>{{ count(f.k) }}</i></button>
             <button v-if="filtreActif" type="button" class="nx-reset" @click="reinitialiser"><Icon name="x" :size="12" /> Réinitialiser</button>
           </div>
         </div>

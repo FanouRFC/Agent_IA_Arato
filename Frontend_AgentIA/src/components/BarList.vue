@@ -15,7 +15,7 @@ onMounted(() => requestAnimationFrame(() => (ready.value = true)))
       </div>
       <div class="h-2.5 overflow-hidden rounded-full bg-slate-100">
         <div class="h-full rounded-full transition-all duration-700 ease-out group-hover:brightness-110"
-          :style="{ width: ready ? Math.min(100, (b.value / (max || Math.max(1, ...items.map((x) => x.value)))) * 100) + '%' : '0%', background: b.color || '#223E67' }" />
+          :style="{ width: ready ? Math.min(100, (b.value / (max || Math.max(1, ...items.map((x) => x.value)))) * 100) + '%' : '0%', background: b.color || '#1E3C6B' }" />
       </div>
     </li>
   </ul>

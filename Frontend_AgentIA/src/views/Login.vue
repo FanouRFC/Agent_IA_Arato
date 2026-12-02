@@ -50,7 +50,7 @@ const POINTS = [
 <template>
   <div class="theme-clair grid h-dvh overflow-hidden bg-white lg:grid-cols-2">
     <!-- Visuel -->
-    <section class="relative hidden overflow-hidden bg-gradient-to-br from-[#16274B] via-[#1B3A65] to-[#4F8B89] lg:block" aria-label="Arato, l'IA au service de vos projets">
+    <section class="relative hidden overflow-hidden bg-gradient-to-br from-[#1F265E] via-[#1B4385] to-[#4A9081] lg:block" aria-label="Arato, l'IA au service de vos projets">
       <img v-if="imgOk" src="/login-arato.jpg" alt="Une équipe Arato consulte l'Agent IA : cahier des charges, validation, CRM, analyses et chat"
         class="absolute inset-0 size-full object-cover object-center" fetchpriority="high" @error="imgOk = false" />
       <div v-else class="relative flex h-full flex-col justify-center gap-8 p-10 text-white">
@@ -136,9 +136,9 @@ const POINTS = [
           </div>
         </form>
 
-        <ul v-if="mode === 'login'" class="mt-9 grid gap-2.5 border-t border-line pt-6 text-xs text-slate-500" :class="imgOk ? '' : 'lg:hidden'">
+        <!-- <ul v-if="mode === 'login'" class="mt-9 grid gap-2.5 border-t border-line pt-6 text-xs text-slate-500" :class="imgOk ? '' : 'lg:hidden'">
           <li v-for="p in POINTS" :key="p.t" class="flex items-start gap-2.5"><Icon :name="p.ico" :size="14" class="mt-0.5 shrink-0 text-azur" /><span><b class="font-semibold text-slate-700">{{ p.t }}</b> · {{ p.d }}</span></li>
-        </ul>
+        </ul> -->
         <p class="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Icon name="lock" :size="12" /> Connexion sécurisée · accès réservé aux comptes responsables</p>
         <p v-if="mode === 'login'" class="mt-2 text-xs text-slate-500">
           Équipe du CRM ? <RouterLink to="/crm" class="font-medium text-slate-900 underline decoration-azur decoration-2 underline-offset-4">Ouvrir le simulateur CRM</RouterLink>

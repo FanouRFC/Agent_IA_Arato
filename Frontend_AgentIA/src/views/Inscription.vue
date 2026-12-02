@@ -28,7 +28,7 @@ async function go() {
 
 <template>
   <div class="theme-clair grid h-dvh overflow-hidden bg-white lg:grid-cols-2">
-    <section class="relative hidden overflow-hidden bg-gradient-to-br from-[#16274B] via-[#1B3A65] to-[#4F8B89] lg:block" aria-label="Arato, l'IA au service de vos projets">
+    <section class="relative hidden overflow-hidden bg-gradient-to-br from-[#1F265E] via-[#1B4385] to-[#4A9081] lg:block" aria-label="Arato, l'IA au service de vos projets">
       <img v-if="imgOk" src="/login-arato.jpg" alt="Une équipe Arato consulte l'Agent IA"
         class="absolute inset-0 size-full object-cover object-center" @error="imgOk = false" />
       <div v-else class="relative flex h-full flex-col justify-center gap-3 p-10 text-white">

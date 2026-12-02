@@ -261,7 +261,7 @@ function blocs(text: string): Block[] {
   return res
 }
 const rendu = computed(() => msgs.value.map((m) => (m.role === 'agent' && !m.erreur ? blocs(m.shown !== undefined ? m.text.slice(0, m.shown) : m.text) : [])))
-const COUL: Record<string, string> = { en_retard: '#FF5A36', a_surveiller: '#F2A93B', normale: '#6A83A9', ferme: '#94A3BA' }
+const COUL: Record<string, string> = { en_retard: '#FF5A36', a_surveiller: '#F2A93B', normale: '#6681AD', ferme: '#92A2BC' }
 /** Question posée depuis la synthèse (« Demander à l'agent ») : envoyée exactement comme une saisie. */
 function poser(question: string) { send(question) }
 defineExpose({ poser, nouvelle, busy })
@@ -360,7 +360,7 @@ const histVisible = computed(() => props.expanded || histOuvert.value)
                 <!-- Tickets cités : cartes pleine largeur, avec un vrai bouton d'ouverture -->
                 <div v-if="m.cites?.length && !ecrit(m)" class="nx-cites">
                   <p class="nx-cites-t"><Icon name="link" :size="12" /> Tâches concernées · {{ m.cites.length }}</p>
-                  <RouterLink v-for="c in m.cites.slice(0, 6)" :key="c" :to="`/tickets/${c}`" class="nx-cite" :style="{ '--c': COUL[tickets[c]?.situation] ?? '#94A3BA' }">
+                  <RouterLink v-for="c in m.cites.slice(0, 6)" :key="c" :to="`/tickets/${c}`" class="nx-cite" :style="{ '--c': COUL[tickets[c]?.situation] ?? '#92A2BC' }">
                     <div class="min-w-0">
                       <p class="id">{{ tid(c) }}<SituationBadge v-if="tickets[c]" :situation="tickets[c].situation" :label="tickets[c].etat_echeance" /></p>
                       <p class="ti">{{ tickets[c]?.titre ?? 'Voir les détails de la tâche' }}</p>

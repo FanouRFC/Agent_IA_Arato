@@ -13,10 +13,10 @@ const gid = `sg${Math.random().toString(36).slice(2, 8)}`
 <template>
   <span class="inline-flex items-center gap-0.5" role="img" :aria-label="`${label ?? 'Note'} : ${value.toFixed(1)} sur 5`">
     <span v-for="i in 5" :key="i" class="relative inline-block" :style="{ width: size + 'px', height: size + 'px' }">
-      <svg viewBox="0 0 24 24" :width="size" :height="size" class="absolute inset-0"><path :d="STAR" fill="#E3E8F0" stroke="#CCD1D8" stroke-width="1" stroke-linejoin="round" /></svg>
+      <svg viewBox="0 0 24 24" :width="size" :height="size" class="absolute inset-0"><path :d="STAR" fill="#E2E8F1" stroke="#CCD1D8" stroke-width="1" stroke-linejoin="round" /></svg>
       <span class="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-700 ease-out" :style="{ width: pct(i - 1) + '%', transitionDelay: (i - 1) * 90 + 'ms' }">
         <svg viewBox="0 0 24 24" :width="size" :height="size" class="max-w-none">
-          <defs><linearGradient :id="gid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F8B89" /><stop offset="0.5" stop-color="#223E67" /><stop offset="1" stop-color="#1B355C" /></linearGradient></defs>
+          <defs><linearGradient :id="gid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4A9081" /><stop offset="0.5" stop-color="#1E3C6B" /><stop offset="1" stop-color="#173360" /></linearGradient></defs>
           <path :d="STAR" :fill="`url(#${gid})`" :stroke="`url(#${gid})`" stroke-width="1" stroke-linejoin="round" />
         </svg>
       </span>

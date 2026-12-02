@@ -15,7 +15,7 @@ const dash = computed(() => `${ready.value ? Math.max(0, Math.min(1, props.value
 <template>
   <div class="relative grid shrink-0 place-items-center" :style="{ width: size + 'px', height: size + 'px' }">
     <svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`" class="absolute inset-0 -rotate-90" aria-hidden="true">
-      <circle :cx="size / 2" :cy="size / 2" :r="r" fill="none" stroke="#E3E8F0" :stroke-width="stroke" />
+      <circle :cx="size / 2" :cy="size / 2" :r="r" fill="none" stroke="#E2E8F1" :stroke-width="stroke" />
       <circle :cx="size / 2" :cy="size / 2" :r="r" fill="none" :stroke="color" :stroke-width="stroke" stroke-linecap="round"
         :stroke-dasharray="dash" class="transition-all duration-1000 ease-out" />
     </svg>

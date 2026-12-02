@@ -24,7 +24,7 @@ const centerLabel = computed(() => (hover.value !== null ? props.segments[hover.
 <template>
   <div class="relative inline-grid place-items-center" :style="{ width: size + 'px', height: size + 'px' }">
     <svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`" class="-rotate-90">
-      <circle :cx="size / 2" :cy="size / 2" :r="r" fill="none" stroke="#E3E8F0" :stroke-width="thickness" />
+      <circle :cx="size / 2" :cy="size / 2" :r="r" fill="none" stroke="#E2E8F1" :stroke-width="thickness" />
       <circle v-for="a in arcs" :key="a.i" :cx="size / 2" :cy="size / 2" :r="r" fill="none" :stroke="a.color"
         :stroke-width="hover === a.i ? thickness + 4 : thickness" stroke-linecap="butt"
         :stroke-dasharray="`${ready ? Math.max(0, a.len - (arcs.length > 1 && a.len > 3 ? 2 : 0)) : 0} ${circ}`" :stroke-dashoffset="a.off"
