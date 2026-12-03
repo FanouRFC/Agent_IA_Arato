@@ -209,11 +209,11 @@ const K = {
             <!-- Anneau d'avancement -->
             <div class="relative grid size-28 place-items-center drop-shadow-[0_4px_10px_rgba(42,157,143,.25)]">
               <svg viewBox="0 0 80 80" class="size-full -rotate-90" role="img" :aria-label="`Avancement ${d.ticket.avancement_declare} %`">
-                <defs><linearGradient id="nx-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#163A8A" /><stop offset=".55" stop-color="#2A9D8F" /><stop offset="1" stop-color="#5BBB8C" /></linearGradient></defs>
                 <circle cx="40" cy="40" r="32" fill="none" class="stroke-[#E3EBF4] dark:stroke-[#263558]" stroke-width="7" />
-                <circle cx="40" cy="40" r="32" fill="none" :stroke="d.calculs.situation === 'en_retard' || d.calculs.situation === 'a_surveiller' ? accent : 'url(#nx-grad)'" stroke-width="7" stroke-linecap="round"
+                <circle cx="40" cy="40" r="32" fill="none" class="stroke-[#2A9D8F]" stroke-width="7" stroke-linecap="round"
                   :stroke-dasharray="201" :stroke-dashoffset="201 - (201 * d.ticket.avancement_declare) / 100" style="transition: stroke-dashoffset 900ms ease" />
               </svg>
+                
               <div class="absolute text-center leading-none">
                 <b class="display text-[1.75rem] font-bold tabular-nums">{{ d.ticket.avancement_declare }}<small class="ml-px text-xs font-semibold" :class="K.muted">%</small></b>
                 <span class="mt-1 block text-[11px]" :class="K.muted">avancement</span>

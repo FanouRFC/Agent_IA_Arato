@@ -2,69 +2,29 @@
 import { useConfirmStore } from '@/stores/confirm'
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { api, fmtDateTime, initiales, photoCompte, post, put } from "@/services/api";
+import { api, fmtDateTime, photoCompte, post, put } from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
-import { useLlmStore } from "@/stores/llm";
 import Avatar from "@/components/Avatar.vue";
-import ConfirmModal from "@/components/ConfirmModal.vue";
 import Icon from "@/components/Icon.vue";
 import PageHeader from "@/components/PageHeader.vue";
 
 const confirmer = useConfirmStore()
 const toast = useToastStore();
-const llmStore = useLlmStore();
 const auth = useAuthStore();
 const route = useRoute();
-const tab = ref<"llm" | "journal" | "comptes">(route.query.onglet === "comptes" ? "comptes" : route.query.onglet === "journal" ? "journal" : "llm");
+const tab = ref<"llm" | "comptes">(route.query.onglet === "comptes" ? "comptes" : "llm");
 const TABS = [
   { k: "llm", l: "Modèle d'IA", i: "sparkles" },
-  { k: "journal", l: "Journal", i: "list" },
   { k: "comptes", l: "Comptes", i: "user" },
 ] as const;
-const journal = ref<any[]>([]),
-  llm = ref<{ hote: string; local: boolean; modele: string } | null>(null),
+const llm = ref<{ hote: string; local: boolean; modele: string } | null>(null),
   chargement = ref(true);
 
-// ----- Modèle d'IA : liste des modèles disponibles + changement du modèle actif -----
+// ----- Modèle d'IA : affichage du modèle actif (configuré côté serveur) + test de connexion -----
 const test = ref<any>(null),
-  modeles = ref<string[]>([]),
-  recherche = ref(""),
-  testing = ref(false),
-  listing = ref(false),
-  activating = ref<string | null>(null),
-  modelesErr = ref("");
+  testing = ref(false);
 
-async function lister() {
-  listing.value = true;
-  modelesErr.value = "";
-  try {
-    const r = await api("/admin/llm/modeles");
-    modeles.value = r.modeles;
-    if (!r.ok) modelesErr.value = r.erreur;
-  } catch (e: any) {
-    modelesErr.value = e.message;
-  }
-  listing.value = false;
-}
-/** Le modèle choisi devient immédiatement le modèle actif de l'agent (sans redémarrage). */
-async function activer(m: string) {
-  if (!llm.value || activating.value || m === llm.value.modele) return;
-  if (!(await confirmer.ask({ title: 'Changer de modèle d\'IA ?', message: `Le modèle « ${m} » sera utilisé pour toutes les analyses et le chat.`, confirmLabel: 'Activer' }))) return;
-  activating.value = m;
-  try {
-    await put("/admin/llm/modele", { modele: m });
-    llm.value.modele = m;
-    if (llmStore.info) llmStore.info.modele = m;   // la barre supérieure change à l'instant (pas besoin de changer de page)
-    llmStore.refresh();
-    test.value = null;
-    toast.ok(`Modèle actif : ${m}`);
-    chargerJournal();
-  } catch (e: any) {
-    toast.err(e.message);
-  }
-  activating.value = null;
-}
 async function tester() {
   testing.value = true;
   test.value = null;
@@ -74,86 +34,6 @@ async function tester() {
     test.value = { ok: false, erreur: e.message };
   }
   testing.value = false;
-}
-const modelesFiltres = computed(() => {
-  const n = recherche.value.trim().toLowerCase();
-  const actif = llm.value?.modele;
-  return modeles.value
-    .filter((m) => !n || m.toLowerCase().includes(n))
-    .sort((x, y) => (x === actif ? -1 : y === actif ? 1 : x.localeCompare(y)));
-});
-const actifIndisponible = computed(
-  () => !!llm.value && modeles.value.length > 0 && !modeles.value.includes(llm.value.modele),
-);
-
-// ----- Journal : une seule date, ou « 7 derniers jours » ; rien n'est affiché sans filtre -----
-const jour = ref(""),
-  sept = ref(false),
-  erreurPeriode = ref("");
-const iso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const aujourdhui = iso(new Date());
-function jourMoins(n: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return iso(d);
-}
-const filtreActif = computed(() => !!jour.value || sept.value);
-function choisirSept() {
-  sept.value = !sept.value;
-  if (sept.value) jour.value = "";
-}
-function reinitialiser() {
-  jour.value = "";
-  sept.value = false;
-  journal.value = [];
-  selection.value = new Set();
-}
-watch(jour, (v) => { if (v) sept.value = false; });
-async function chargerJournal() {
-  selection.value = new Set();
-  if (!filtreActif.value) {          // aucun filtre : rien n'est affiché
-    journal.value = [];
-    erreurPeriode.value = "";
-    return;
-  }
-  erreurPeriode.value = "";
-  const qs = new URLSearchParams();
-  if (sept.value) { qs.set("du", jourMoins(6)); qs.set("au", aujourdhui); }
-  else { qs.set("du", jour.value); qs.set("au", jour.value); }
-  try {
-    journal.value = await api(`/admin/journal?${qs}`);
-  } catch (e: any) {
-    toast.err(e.message);
-  }
-}
-watch([jour, sept], chargerJournal);
-
-// Suppression d'entrées du journal
-const selection = ref<Set<number>>(new Set()),
-  confirmSuppr = ref(false),
-  supprBusy = ref(false);
-const tousCoches = computed(() => journal.value.length > 0 && selection.value.size === journal.value.length);
-function cocher(id: number) {
-  const n = new Set(selection.value);
-  n.has(id) ? n.delete(id) : n.add(id);
-  selection.value = n;
-}
-function toutCocher() {
-  selection.value = tousCoches.value ? new Set() : new Set(journal.value.map((j) => j.id));
-}
-async function supprimerEntrees() {
-  supprBusy.value = true;
-  try {
-    const r = await post("/admin/journal/supprimer", { ids: [...selection.value] });
-    toast.ok(`${r.supprimees} entrée(s) supprimée(s).`);
-    confirmSuppr.value = false;
-    await chargerJournal();
-  } catch (e: any) {
-    toast.err(e.message);
-    confirmSuppr.value = false;
-  }
-  supprBusy.value = false;
 }
 
 // ----- Comptes responsables -----
@@ -205,7 +85,7 @@ async function basculerCompte(c: any) {
   try {
     await put(`/comptes/${c.id}/actif`, { actif: !c.actif });
     toast.ok(c.actif ? "Compte désactivé." : "Compte réactivé.");
-    await Promise.all([chargerComptes(), chargerJournal()]);
+    await chargerComptes();
   } catch (e: any) {
     toast.err(e.message);
   }
@@ -235,7 +115,7 @@ async function traiterDemande(d: any, accepter: boolean) {
     await post(`/comptes/${d.id}/${accepter ? 'accepter' : 'refuser'}`);
     toast.ok(accepter ? "Compte accepté." : "Demande refusée.");
     await chargerComptes();
-    await Promise.all([chargerDemandes(), chargerJournal()]);
+    await chargerDemandes();
   } catch (e: any) {
     toast.err(e.message);
   }
@@ -251,26 +131,7 @@ async function load() {
     toast.err(e.message);
   }
   chargement.value = false;
-  lister();
 }
-/** Rend lisibles les messages techniques du journal (les textes complets restent visibles au survol). */
-function lire(action: string): { texte: string; detail?: string; erreur?: boolean } {
-  if (action.startsWith("Paramètres modifiés")) {
-    const jours = action.match(/'seuil_jours': (\d+)/)?.[1];
-    const avanc = action.match(/'seuil_avancement': (\d+)/)?.[1];
-    const feries = (action.match(/\d{4}-\d{2}-\d{2}/g) ?? []).length;
-    const modele = action.match(/'llm_model': '([^']*)'/)?.[1];
-    if (jours && avanc && modele)
-      return { texte: "Paramètres modifiés", detail: `Seuil ${jours} j · avancement ${avanc} % · ${feries} jour(s) férié(s) · modèle ${modele}` };
-  }
-  const mail = action.match(/^E-mail d'affectation non envoyé à (\S+) : (.*)$/s);
-  if (mail) return { texte: `E-mail non envoyé à ${mail[1]}`, detail: mail[2], erreur: true };
-  const ok = action.match(/^E-mail d'affectation envoyé à (\S+)(?: \((.*)\))?$/s);
-  if (ok) return { texte: `E-mail envoyé à ${ok[1]}`, detail: ok[2] === "test" ? "E-mail de test" : ok[2] ? `Ticket ${ok[2]}` : undefined };
-  return { texte: action };
-}
-const lignes = computed(() => journal.value.map((j) => ({ ...j, ...lire(j.action) })));
-
 
 watch(() => route.query.onglet, (o) => { if (o === "comptes") tab.value = "comptes"; });
 onMounted(load);
@@ -280,7 +141,7 @@ onMounted(load);
   <div class="mx-auto max-w-6xl">
     <PageHeader
       title="Administration"
-      subtitle="Réglages généraux de toute l'application : modèle d'IA, journal et comptes."
+      subtitle="Réglages généraux de toute l'application : modèle d'IA et comptes."
     />
 
     <!-- Onglets -->
@@ -339,165 +200,31 @@ onMounted(load);
             </div>
           </header>
 
-          <div class="space-y-5 p-6">
+          <div class="flex flex-wrap items-center gap-4 p-6">
+            <button class="btn-primary" :disabled="testing" @click="tester">
+              <Icon :name="testing ? 'refresh' : 'activity'" :size="16" :class="testing && 'animate-spin'" />
+              {{ testing ? "Test en cours…" : "Tester la connexion" }}
+            </button>
             <p
-              v-if="actifIndisponible"
-              class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+              v-if="test?.ok"
+              class="inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+              role="status"
+            >
+              <Icon name="check" :size="16" />Connexion réussie · {{ test.modele }} · {{ test.latence_ms }} ms
+            </p>
+            <p
+              v-else-if="test"
+              class="inline-flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
               role="alert"
             >
-              <Icon name="alert" :size="16" class="mt-0.5 shrink-0" />
-              Le modèle actif n'est pas proposé par ce fournisseur : choisissez-en un dans la liste ci-dessous.
+              <Icon name="alert" :size="16" />{{ test.erreur }}
             </p>
-
-            <!-- Liste des modèles -->
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-sm font-semibold text-slate-900">Modèles disponibles</h3>
-                <span v-if="modeles.length" class="badge-slate">{{ modeles.length }}</span>
-                <button class="btn-secondary btn-sm ml-auto" :disabled="listing" @click="lister">
-                  <Icon name="refresh" :size="13" :class="listing && 'animate-spin'" />
-                  {{ listing ? "Chargement…" : "Actualiser la liste" }}
-                </button>
-              </div>
-
-              <div v-if="modeles.length > 8" class="relative mt-3">
-                <Icon name="search" :size="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input v-model="recherche" class="input pl-9" placeholder="Filtrer les modèles" aria-label="Filtrer les modèles" />
-              </div>
-
-              <p v-if="modelesErr" class="mt-3 flex items-center gap-1.5 text-sm text-red-600" role="alert">
-                <Icon name="alert" :size="14" />{{ modelesErr }}
-              </p>
-              <p v-else-if="listing && !modeles.length" class="mt-3 text-sm text-slate-500">Recherche des modèles disponibles…</p>
-
-              <ul
-                v-if="modelesFiltres.length"
-                class="mt-3 max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-line"
-                role="radiogroup"
-                aria-label="Modèles disponibles"
-              >
-                <li v-for="m in modelesFiltres" :key="m">
-                  <button
-                    type="button"
-                    role="radio"
-                    :aria-checked="m === llm.modele"
-                    class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-slate-50 disabled:cursor-default"
-                    :class="m === llm.modele ? 'bg-brand-50/60' : ''"
-                    :disabled="!!activating || m === llm.modele"
-                    @click="activer(m)"
-                  >
-                    <span
-                      class="grid size-4 shrink-0 place-items-center rounded-full border"
-                      :class="m === llm.modele ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'"
-                    >
-                      <Icon v-if="m === llm.modele" name="check" :size="10" />
-                    </span>
-                    <span class="min-w-0 flex-1 truncate font-medium" :class="m === llm.modele ? 'text-slate-900' : 'text-slate-700'">{{ m }}</span>
-                    <span v-if="m === llm.modele" class="badge-blue">Actif</span>
-                    <span v-else-if="activating === m" class="text-xs text-slate-500">Activation…</span>
-                    <span v-else class="text-xs font-medium text-brand-700">Activer</span>
-                  </button>
-                </li>
-              </ul>
-              <p v-else-if="modeles.length" class="mt-3 text-sm text-slate-500">Aucun modèle ne correspond à « {{ recherche }} ».</p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-5">
-              <button class="btn-primary" :disabled="testing" @click="tester">
-                <Icon :name="testing ? 'refresh' : 'activity'" :size="16" :class="testing && 'animate-spin'" />
-                {{ testing ? "Test en cours…" : "Tester la connexion" }}
-              </button>
-              <p
-                v-if="test?.ok"
-                class="inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
-                role="status"
-              >
-                <Icon name="check" :size="16" />Connexion réussie · {{ test.modele }} · {{ test.latence_ms }} ms
-              </p>
-              <p
-                v-else-if="test"
-                class="inline-flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
-                role="alert"
-              >
-                <Icon name="alert" :size="16" />{{ test.erreur }}
-              </p>
-            </div>
           </div>
         </div>
         <div v-else class="card card-pad text-sm text-slate-500">
           Impossible de lire la configuration du modèle d'IA.
         </div>
       </section>
-
-      <!-- Journal -->
-      <section v-show="tab === 'journal'" class="card">
-        <header class="flex flex-wrap items-center gap-2 border-b border-line px-6 py-4">
-          <h2 class="card-title">Journal général</h2>
-          <span v-if="filtreActif" class="badge-slate ml-auto">{{ journal.length }} entrée(s)</span>
-        </header>
-
-        <!-- Filtre : une date précise ou les 7 derniers jours -->
-        <div class="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-line bg-slate-50/60 px-6 py-3.5">
-          <div>
-            <label class="label" for="j-date">Date</label>
-            <input id="j-date" v-model="jour" type="date" class="input w-auto!" :max="aujourdhui" />
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5 pb-0.5">
-            <button
-              type="button"
-              class="rounded-full border px-3 py-1 text-xs font-medium transition"
-              :class="sept ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-white text-slate-600 hover:border-brand-300 hover:bg-brand-50'"
-              @click="choisirSept"
-            >7 derniers jours</button>
-            <button v-if="filtreActif" type="button" class="btn-ghost btn-sm" @click="reinitialiser">
-              <Icon name="x" :size="13" />Réinitialiser
-            </button>
-          </div>
-          <div v-if="journal.length" class="ml-auto flex flex-wrap items-center gap-3 pb-0.5">
-            <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-              <input type="checkbox" class="accent-brand-600" :checked="tousCoches" @change="toutCocher" />Tout sélectionner
-            </label>
-            <button type="button" class="btn-danger btn-sm" :disabled="!selection.size" @click="confirmSuppr = true">
-              <Icon name="trash" :size="13" />Supprimer<template v-if="selection.size"> ({{ selection.size }})</template>
-            </button>
-          </div>
-        </div>
-
-        <ul v-if="journal.length" class="divide-y divide-line">
-          <li v-for="(j, i) in lignes" :key="j.id" class="flex items-start gap-4 px-6 py-3.5 transition hover:bg-brand-50/50" :title="j.action">
-            <input type="checkbox" class="mt-2 accent-brand-600" :checked="selection.has(j.id)" :aria-label="`Sélectionner l'entrée ${i + 1}`" @change="cocher(j.id)" />
-            <span class="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
-              :class="j.erreur ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'">
-              <Icon v-if="j.erreur" name="alert" :size="14" />
-              <template v-else>{{ j.auteur === "système" ? "⚙" : initiales(j.auteur) }}</template>
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="text-sm leading-relaxed" :class="j.erreur ? 'font-medium text-red-800' : 'text-slate-800'">{{ j.texte }}</p>
-              <p v-if="j.detail" class="mt-0.5 text-sm text-slate-500">{{ j.detail }}</p>
-              <p class="mt-0.5 text-xs text-slate-400">{{ j.auteur }} · {{ fmtDateTime(j.date) }}</p>
-            </div>
-            <button type="button" class="btn-ghost btn-sm text-slate-400 hover:text-red-600" aria-label="Supprimer cette entrée" @click="selection = new Set([j.id]); confirmSuppr = true">
-              <Icon name="trash" :size="14" />
-            </button>
-          </li>
-        </ul>
-        <div v-else class="flex flex-col items-center gap-2 px-6 py-12 text-center">
-          <Icon name="list" :size="26" class="text-slate-300" />
-          <template v-if="filtreActif">
-            <p class="text-sm font-medium text-slate-700">Aucune action sur cette période</p>
-            <p class="text-sm text-slate-500">Essayez une autre date.</p>
-            <button class="btn-secondary btn-sm mt-2" @click="reinitialiser">Réinitialiser</button>
-          </template>
-          <template v-else>
-            <p class="text-sm font-medium text-slate-700">Choisissez une période</p>
-            <p class="text-sm text-slate-500">Sélectionnez une date ou « 7 derniers jours » pour afficher le journal.</p>
-          </template>
-        </div>
-      </section>
-
-      <ConfirmModal :open="confirmSuppr" title="Supprimer du journal ?" confirm-label="Supprimer" :busy="supprBusy" @confirm="supprimerEntrees" @cancel="confirmSuppr = false">
-        <p>{{ selection.size }} entrée{{ selection.size > 1 ? 's' : '' }} du journal ser{{ selection.size > 1 ? 'ont' : 'a' }} définitivement supprimée{{ selection.size > 1 ? 's' : '' }}.</p>
-      </ConfirmModal>
 
       <!-- Comptes -->
       <section v-show="tab === 'comptes'" class="space-y-4">

@@ -626,7 +626,7 @@
   border-radius: 1rem;
   padding: .8rem .9rem;
   color: #fff;
-  background: linear-gradient(120deg, var(--color-primary) 0%, var(--color-violet-arato) 100%);
+  background-color: #4E9587;
   box-shadow: 0 16px 30px -14px rgb(30 60 107 / 1.00), inset 0 1px 0 rgb(255 255 255 / .22);
   transition: transform .15s ease, filter .15s ease;
 }
@@ -1192,6 +1192,10 @@ nav>.nav-section:first-child {
   text-align: left;
   background: none;
   border: 0;
+}
+
+button{
+  cursor: pointer;
 }
 
 button.parcours-pas {
@@ -4373,7 +4377,7 @@ button.lf-pas:focus-visible {
 }
 
 .nav-cta {
-  background: var(--arato-grad);
+  background-color: #3c7369;
   box-shadow: 0 16px 30px -14px rgb(27 67 133 / .95), inset 0 1px 0 rgb(255 255 255 / .24);
 }
 
