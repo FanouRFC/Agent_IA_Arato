@@ -58,6 +58,26 @@ def _mdp(v: str):
         raise HTTPException(422, f"Le mot de passe doit contenir au moins {MDP_MIN} caractères.")
 
 
+ROLE_HAUT_RESPONSABLE = "haut_responsable"
+
+
+def require_haut_responsable(
+    admin=Depends(current_admin),
+    db: Session = Depends(get_db),
+) -> User:
+    """Autorise uniquement les utilisateurs actifs avec le rôle haut_responsable."""
+    # current_admin peut retourner un User ou un email : on gère les deux
+    if isinstance(admin, User):
+        u = admin
+    else:
+        u = db.scalars(select(User).where(User.email == str(admin).strip().lower())).first()
+
+    if not u or not u.actif or u.statut != "accepte":
+        raise HTTPException(401, "Utilisateur introuvable ou inactif")
+    if u.role != ROLE_HAUT_RESPONSABLE:
+        raise HTTPException(403, "Accès réservé au haut responsable")
+    return u
+
 class Login(BaseModel):
     email: str = Field(max_length=254)
     mot_de_passe: str = Field(max_length=200)
@@ -68,6 +88,22 @@ class OubliIn(BaseModel):
     mot_de_passe: str = Field(min_length=8)
     confirmation: str
 
+
+@router.get("/auth/est-haut-responsable")
+def est_haut_responsable(
+    admin=Depends(current_admin),
+    db: Session = Depends(get_db),
+):
+    u = admin if isinstance(admin, User) else db.scalars(
+        select(User).where(User.email == str(admin).strip().lower())
+    ).first()
+    if not u:
+        raise HTTPException(401, "Utilisateur introuvable")
+    return {
+        "email": u.email,
+        "role": u.role,
+        "est_haut_responsable": u.role == ROLE_HAUT_RESPONSABLE,
+    }
 
 @public.post("/auth/mot-de-passe-oublie")
 def mot_de_passe_oublie(b: OubliIn, db: Session = Depends(get_db)):
@@ -95,7 +131,12 @@ def login(b: Login, request: Request, db: Session = Depends(get_db)):
         limite_connexion.echec(cle)
         raise HTTPException(401, "E-mail ou mot de passe incorrect")
     limite_connexion.succes(cle)
-    return {"token": create_token(u.email), "email": u.email}
+    return {
+        "token": create_token(u.email),
+        "email": u.email,
+        "role": u.role,
+        "est_haut_responsable": u.role == "haut_responsable",
+    }
 
 
 # ---------------- Inscription publique (compte créé DÉSACTIVÉ, à valider par un responsable) ----------------
