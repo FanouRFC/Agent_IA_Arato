@@ -660,7 +660,7 @@ class ValidationCritereIn(BaseModel):
 
 
 @router.put("/tickets/{tid}/criteres/{indice}/validation")
-def valider_critere(tid: int, indice: int, b: ValidationCritereIn, db: Session = Depends(get_db), user: str = Depends(current_admin)):
+def valider_critere(tid: int, indice: int, b: ValidationCritereIn, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
     """Coche / décoche un critère d'acceptation (haut responsable). `indice` = position (à partir de 0) dans la liste des critères."""
     try:
         t = crm.get_ticket(tid)
@@ -677,12 +677,12 @@ def valider_critere(tid: int, indice: int, b: ValidationCritereIn, db: Session =
     texte = criteres[indice]
     existant = db.scalars(select(ValidationCritere).where(ValidationCritere.id_ticket == tid, ValidationCritere.critere == texte)).all()
     if b.valide and not existant:
-        db.add(ValidationCritere(id_ticket=tid, critere=texte, valide_par=user))
-        log_action(db, f"Critère {indice + 1} de T-{tid:03d} validé", user)
+        db.add(ValidationCritere(id_ticket=tid, critere=texte, valide_par=u.email))
+        log_action(db, f"Critère {indice + 1} de T-{tid:03d} validé", u.email)
     elif not b.valide and existant:
         for v in existant:
             db.delete(v)
-        log_action(db, f"Critère {indice + 1} de T-{tid:03d} décoché", user)
+        log_action(db, f"Critère {indice + 1} de T-{tid:03d} décoché", u.email)
     db.commit()
     return {"ticket_id": tid, **_etat_criteres(db, tid, t, tache)}
 
@@ -819,7 +819,7 @@ class EcheanceIn(BaseModel):
 
 
 @router.put("/tickets/{tid}/echeance")
-def modifier_echeance(tid: int, b: EcheanceIn, db: Session = Depends(get_db), user: str = Depends(current_admin)):
+def changer_echeance(tid: int, b: EcheanceIn, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
     """Décision humaine : seul chemin d'écriture de l'échéance, tracé au journal (ancienne, nouvelle, motif, date, auteur)."""
     try:
         t = crm.get_ticket(tid)
@@ -833,7 +833,7 @@ def modifier_echeance(tid: int, b: EcheanceIn, db: Session = Depends(get_db), us
         raise HTTPException(409, "La nouvelle échéance est identique à l'actuelle")
     projet = projects.of_ticket(db, t)
     crm.set_echeance(tid, b.nouvelle_date)
-    log_action(db, f"Échéance T-{tid:03d} : {t['echeance']} → {b.nouvelle_date}. Motif : {b.motif}", user)
+    log_action(db, f"Échéance T-{tid:03d} : {t['echeance']} → {b.nouvelle_date}. Motif : {b.motif}", u.email)
     # Prise en compte IMMÉDIATE : la phase rapide (analyse, risque, recommandation, synthèse recalculés par Python) est terminée
     # avant la réponse ; seul l'affinage par l'IA se poursuit en arrière-plan. Le prochain affichage montre donc déjà la nouvelle situation.
     try:
@@ -844,7 +844,7 @@ def modifier_echeance(tid: int, b: EcheanceIn, db: Session = Depends(get_db), us
 
 
 @router.post("/tickets/{tid}/cloture")
-def cloturer_ticket(tid: int, db: Session = Depends(get_db), user: str = Depends(current_admin)):
+def cloturer(tid: int, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
     """Validation de la clôture par le haut responsable connecté : SEUL chemin qui ferme un ticket. Le taux d'avancement
     (même 100 %) et le statut sont indépendants ; ni le CRM, ni le suivi automatique, ni l'agent ne ferment un ticket."""
     try:
@@ -864,12 +864,12 @@ def cloturer_ticket(tid: int, db: Session = Depends(get_db), user: str = Depends
         raise HTTPException(409, "Clôture impossible : tous les critères d'acceptation doivent être cochés.")
     projet = projects.of_ticket(db, t)
     try:
-        crm.cloturer(tid, user)
+        crm.cloturer(tid, u.email)
     except httpx.HTTPStatusError as e:
         raise HTTPException(409 if e.response.status_code == 409 else 502, "Clôture refusée par le CRM")
     except Exception as e:
         raise _crm_down(e)
-    log_action(db, f"Clôture de T-{tid:03d} validée (statut « {t['statut']} », avancement déclaré {t['avancement_declare']} %)", user)
+    log_action(db, f"Clôture de T-{tid:03d} validée (statut « {t['statut']} », avancement déclaré {t['avancement_declare']} %)", u.mail)
     try:       # prise en compte immédiate (retard final figé, recommandation ouverte retirée)
         service.reevaluate(projet.id, {tid}, "clôture validée par le responsable")
     except Exception as e:
