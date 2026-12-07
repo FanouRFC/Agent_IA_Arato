@@ -128,7 +128,7 @@ def inscription(b: CompteIn, request: Request, db: Session = Depends(get_db)):
     en_attente = db.scalars(select(User).where(User.statut == "en_attente")).all()
     if len(en_attente) >= ATTENTE_MAX:
         raise HTTPException(503, "Trop de demandes en attente. Contactez un responsable.")
-    db.add(User(email=email, password_hash=hash_password(b.mot_de_passe), role="haut_responsable",
+    db.add(User(email=email, password_hash=hash_password(b.mot_de_passe), role="chef_de_projet",
                 actif=False, statut="en_attente"))
     db.commit()
     log_action(db, f"Demande d'inscription : {email}", "système")
