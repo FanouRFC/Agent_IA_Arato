@@ -266,7 +266,7 @@ onMounted(load);
           </ul>
         </div>
 
-        <div class="card">
+        <div v-if="auth.isHautResponsable" class="card">
           <header class="flex flex-wrap items-center gap-3 border-b border-line px-6 py-4">
             <h2 class="card-title">Comptes responsables</h2>
             <span class="badge-slate">{{ comptes.length }}</span>

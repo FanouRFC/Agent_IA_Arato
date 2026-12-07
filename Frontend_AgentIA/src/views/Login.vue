@@ -21,12 +21,13 @@ async function go() {
   err.value = ''; busy.value = true
   try {
     const r = await post('/auth/login', { email: email.value, mot_de_passe: mdp.value })
-    auth.setSession(r.token, r.email)
+    auth.setSession(r.token, r.email, r.role)
     project.select(null)
     await router.push('/')
   } catch (e: any) { err.value = e.message }
   busy.value = false
 }
+
 async function oubli() {
   err.value = ''
   if (mdp.value.length < 8) { err.value = 'Le mot de passe doit contenir au moins 8 caractères.'; return }
