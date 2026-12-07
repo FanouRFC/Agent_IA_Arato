@@ -10,6 +10,12 @@ import ConfirmModal from '@/components/ConfirmModal.vue'
 import Icon from '@/components/Icon.vue'
 import SituationBadge from '@/components/SituationBadge.vue'
 import StatutBadge from '@/components/StatutBadge.vue'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+/** Lecture seule : ticket fermé OU utilisateur qui n'est pas haut responsable. */
+const peutModifier = computed(() => auth.isHautResponsable)
+const verrouille = computed(() => !peutModifier.value || d.value?.ticket?.statut === 'ferme')
 
 const id = Number(useRoute().params.id)
 const toast = useToastStore()
@@ -25,13 +31,14 @@ const pctCrit = computed(() => (criteres.value.length ? Math.round((nbValides.va
 const aCloturer = computed(() => !!d.value?.cloturable)
 const busyCritere = ref(false)
 async function cocher(i: number, valide: boolean) {
-  if (busyCritere.value || d.value?.ticket?.statut === 'ferme') return
+  if (!peutModifier.value || busyCritere.value || d.value?.ticket?.statut === 'ferme') return
   busyCritere.value = true
   try { await put(`/tickets/${id}/criteres/${i}/validation`, { valide }); await load() } catch (e: any) { toast.err(e.message) }
   busyCritere.value = false
 }
 /** Clôture : décision du haut responsable, jamais automatique. */
 async function cloturer() {
+  if (!peutModifier.value) return
   busyCloture.value = true
   try {
     await post(`/tickets/${id}/cloture`)
@@ -63,6 +70,7 @@ const decalage = computed(() => {
   return Math.round((+new Date(nouvelle.value + 'T00:00:00') - +a0) / 86400000)
 })
 async function changeEcheance() {
+  if (!peutModifier.value) return
   if (nouvelle.value && nouvelle.value < aujourdhui) { toast.err("La nouvelle échéance ne peut pas être antérieure à aujourd'hui."); confirm.value = false; return }
   busy.value = true
   try {
@@ -276,7 +284,10 @@ const K = {
               <p class="mt-0.5 text-[13px]" :class="K.muted">Avancement à 100 % et {{ criteres.length }} critère{{ criteres.length > 1 ? 's' : '' }} validé{{ criteres.length > 1 ? 's' : '' }}. Le ticket reste « {{ STATUT[d.ticket.statut] }} » tant que vous ne validez pas la clôture.</p>
             </div>
           </div>
-          <button class="btn-primary" @click="confirmCloture = true">Clôturer la tâche</button>
+          <button class="btn-primary" :disabled="!peutModifier"
+            :title="peutModifier ? '' : 'Réservé au haut responsable'"
+            @click="confirmCloture = true">Clôturer la tâche
+          </button>
         </div>
       </section>
 
@@ -293,8 +304,10 @@ const K = {
         <ul v-if="criteres.length" class="grid gap-2">
           <li v-for="(c, i) in criteres" :key="i">
             <label class="flex items-start gap-3 rounded-xl border px-4 py-3 transition"
-              :class="[valides[i] ? 'border-[#BFE3D6] bg-[#F0FAF6] dark:border-[#2A9D8F]/40 dark:bg-[#2A9D8F]/10' : ['bg-white hover:border-[#1F5FA8] hover:bg-[#F2F6FA] dark:bg-[#121C33] dark:hover:bg-[#17233F]', K.line], (busyCritere || d.ticket.statut === 'ferme') ? 'cursor-not-allowed' : 'cursor-pointer']">
-              <input type="checkbox" class="mt-0.5 size-5 shrink-0 cursor-[inherit] accent-[#2A9D8F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F]" :checked="valides[i]" :disabled="busyCritere || d.ticket.statut === 'ferme'"
+              :class="[valides[i] ? 'border-[#BFE3D6] bg-[#F0FAF6] dark:border-[#2A9D8F]/40 dark:bg-[#2A9D8F]/10' : ['bg-white hover:border-[#1F5FA8] hover:bg-[#F2F6FA] dark:bg-[#121C33] dark:hover:bg-[#17233F]', K.line], (busyCritere || verrouille) ? 'cursor-not-allowed' : 'cursor-pointer']"
+              :title="peutModifier ? '' : 'Réservé au haut responsable'">
+              <input type="checkbox" class="mt-0.5 size-5 shrink-0 cursor-[inherit] accent-[#2A9D8F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A9D8F]"
+                :checked="valides[i]" :disabled="busyCritere || verrouille"
                 :aria-label="'Critère ' + (i + 1) + ' validé'" @change="cocher(i, ($event.target as HTMLInputElement).checked)" />
               <p class="flex-1 text-[0.9rem] leading-normal" :class="valides[i] ? 'text-[#4A6B63] line-through decoration-[#2A9D8F]/50 dark:text-[#9FB0D0]' : K.ink">{{ c }}</p>
             </label>
@@ -320,7 +333,7 @@ const K = {
             <div><p class="text-xs font-semibold" :class="K.muted">Échéance actuelle</p><p class="display mt-0.5 text-xl font-bold">{{ fmtDate(d.ticket.echeance) }}</p></div>
             <SituationBadge :situation="d.calculs.situation" :label="d.calculs.libelle" />
           </div>
-          <fieldset :disabled="d.ticket.statut === 'ferme'" class="mt-5 grid gap-4 disabled:opacity-60 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)_auto] lg:items-start lg:gap-5">
+          <fieldset :disabled="verrouille" class="mt-5 grid gap-4 disabled:opacity-60 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.3fr)_auto] lg:items-start lg:gap-5">
             <div>
               <p class="mb-1.5 text-[13px] font-semibold">Décaler de</p>
               <div class="flex flex-wrap gap-1.5">
@@ -339,7 +352,8 @@ const K = {
               <label for="mot" class="mb-1.5 block text-[13px] font-semibold">Motif <span class="font-normal" :class="K.muted">(obligatoire)</span></label>
               <input id="mot" v-model="motif" :class="K.champ" placeholder="Ex. dépendance externe non livrée" />
             </div>
-            <button class="btn-primary w-full whitespace-nowrap lg:mt-[1.65rem] lg:w-auto" :disabled="!nouvelle || nouvelle < aujourdhui || motif.trim().length < 3" @click="confirm = true">Modifier l'échéance</button>
+            <button class="btn-primary w-full whitespace-nowrap lg:mt-[1.65rem] lg:w-auto"
+            :disabled="!nouvelle || nouvelle < aujourdhui || motif.trim().length < 3" @click="confirm = true">Modifier l'échéance</button>
           </fieldset>
           <p v-if="d.ticket.statut === 'ferme'" class="mt-3 flex items-center gap-1.5 text-xs" :class="K.muted"><Icon name="lock" :size="12" /> Ticket fermé : l'échéance n'est plus modifiable.</p>
         </section>
