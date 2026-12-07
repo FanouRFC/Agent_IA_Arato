@@ -9,10 +9,13 @@ import { useToastStore } from '@/stores/toast'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import AgentChat from '@/components/AgentChat.vue'
+import { useAuthStore } from '@/stores/auth'
 
 /* « Synthèse & chat de l'agent » : à gauche la lecture de l'agent (synthèse, signaux croisés, détails par onglet),
    à droite le chat conseiller, large, avec l'historique des discussions. Aucun chiffre du tableau de bord n'est répété ici.
    La page se met à jour toute seule (toutes les 2 s) dès qu'un changement survient dans le CRM. */
+
+const auth = useAuthStore()
 const confirmer = useConfirmStore()
 const project = useProjectStore()
 const toast = useToastStore()
@@ -312,7 +315,7 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
       </button>
 
       <!-- Actions -->
-      <div class="mt-4 border-t border-line pt-4">
+      <div v-if="auth.isHautResponsable" class="mt-4 border-t border-line pt-4">
         <!-- Étape 2 : confirmation dans la carte -->
         <div v-if="confirmation?.id === r.id" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
           <p class="text-sm text-slate-700">
