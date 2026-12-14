@@ -13,7 +13,8 @@ import { useAuthStore } from '@/stores/auth'
 
 /* « Synthèse & chat de l'agent » : à gauche la lecture de l'agent (synthèse, signaux croisés, détails par onglet),
    à droite le chat conseiller, large, avec l'historique des discussions. Aucun chiffre du tableau de bord n'est répété ici.
-   La page se met à jour toute seule (toutes les 2 s) dès qu'un changement survient dans le CRM. */
+   La page se met à jour toute seule (toutes les 2 s) dès qu'un changement survient dans le CRM.
+   Le chat est réservé aux chefs de projet : pour un membre, la colonne de lecture est centrée. */
 
 const auth = useAuthStore()
 const confirmer = useConfirmStore()
@@ -23,7 +24,15 @@ const router = useRouter()
 const d = ref<any>(null), err = ref(''), menu = ref(false)
 const chat = ref<InstanceType<typeof AgentChat> | null>(null)
 const chatOuvert = ref(false), chatLarge = ref(false)
-function demander(question: string) { chatOuvert.value = true; setTimeout(() => chat.value?.poser(question), 60) }
+
+/** Le chat n'existe que pour un chef de projet, dans un projet choisi. */
+const avecChat = computed(() => auth.isChefDeProjet && !!project.activeId)
+
+function demander(question: string) {
+  if (!avecChat.value) return
+  chatOuvert.value = true
+  setTimeout(() => chat.value?.poser(question), 60)
+}
 const deciding = ref<Set<number>>(new Set())
 const now = ref(Date.now())
 const majRecente = ref(false)
@@ -180,7 +189,7 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
 
     <p v-else-if="err" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{{ err }}</p>
 
-    <div v-else class="nx-split" :class="chatLarge && 'is-wide'">
+    <div v-else class="nx-split" :class="[chatLarge && 'is-wide', !avecChat && 'is-solo']">
       <!-- ───── Colonne de lecture ───── -->
       <div v-show="!chatLarge" class="nx-col">
         <div v-if="!d" class="grid gap-5"><div class="nx-skel" style="height: 14rem" /><div class="nx-skel" style="height: 18rem" /></div>
@@ -208,15 +217,13 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
                 <span class="nx-rub-h">{{ r.h }}</span>
               </button>
             </div>
-            <div class="nx-ask">
+            <div v-if="avecChat" class="nx-ask">
               <span class="nx-ask-l"><Icon name="sparkles" :size="13" /> Demander à l'agent</span>
               <button type="button" @click="demander('Donne-moi ton avis sur le projet.')">Son avis</button>
               <button type="button" @click="demander('Que me conseilles-tu pour tenir l’échéance ?')">Ses conseils</button>
               <button type="button" @click="demander('Quels risques anticipes-tu ?')">Les risques à venir</button>
             </div>
           </section>
-
-          
 
           <!-- Détails : priorités, risques et prédictions, évolution, recommandations -->
           <section class="nx-card nx-in" style="--i: 3" aria-label="Détails de la synthèse">
@@ -254,7 +261,7 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
                       <template v-if="r.prediction">
                         <p class="break-anywhere mt-1 text-[.9375rem] leading-7 text-slate-600" :class="longue(r.prediction) && !ouverts.has('r' + r.id) && 'line-clamp-3'">{{ r.prediction }}</p>
                         <button v-if="longue(r.prediction)" type="button" class="nx-plus mr-3" @click="bascule('r' + r.id)">{{ ouverts.has('r' + r.id) ? 'Voir moins' : 'Voir plus' }}</button>
-                        <button type="button" class="nx-ask-ia" @click="demander(`Pourquoi ${tid(r.id)} présente-t-elle un risque ${r.risque === 'eleve' ? 'élevé' : 'modéré'} ?`)"><Icon name="sparkles" :size="12" /> Demander à l'agent</button>
+                        <button v-if="avecChat" type="button" class="nx-ask-ia" @click="demander(`Pourquoi ${tid(r.id)} présente-t-elle un risque ${r.risque === 'eleve' ? 'élevé' : 'modéré'} ?`)"><Icon name="sparkles" :size="12" /> Demander à l'agent</button>
                       </template>
                     </div>
                   </li>
@@ -283,89 +290,91 @@ const ouvrir = (id: number) => router.push(`/tickets/${id}`)
               </template>
 
               <!-- Recommandations : suivre ou rejeter -->
-<template v-else>
-  <div class="mb-4 mt-4 flex items-start gap-3 rounded-xl border border-line bg-slate-50 px-4 py-3 text-sm text-slate-600">
-    <Icon name="sparkles" :size="16" class="mt-0.5 shrink-0 text-slate-400" />
-    <p><b class="font-semibold text-slate-800">L'agent recommande, vous décidez.</b>
-      « Suivre » compte positivement dans l'évaluation de l'agent, « Rejeter » l'écarte. Une recommandation ne se modifie pas.</p>
-  </div>
+              <template v-else>
+                <div class="mb-4 mt-4 flex items-start gap-3 rounded-xl border border-line bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                  <Icon name="sparkles" :size="16" class="mt-0.5 shrink-0 text-slate-400" />
+                  <p><b class="font-semibold text-slate-800">L'agent recommande, vous décidez.</b>
+                    « Suivre » compte positivement dans l'évaluation de l'agent, « Rejeter » l'écarte. Une recommandation ne se modifie pas.</p>
+                </div>
 
-  <TransitionGroup v-if="d.recommandations.length" tag="ul" name="liste" class="grid gap-3">
-    <li v-for="r in d.recommandations" :key="r.id"
-      class="rounded-2xl border bg-white p-4 transition-shadow hover:shadow-pop sm:p-5"
-      :class="confirmation?.id === r.id
-        ? (confirmation.decision === 'suivie' ? 'border-azur ring-2 ring-azur/20' : 'border-slate-400 ring-2 ring-slate-200')
-        : 'border-line'"
-      @keydown.esc="annulerDecision">
+                <TransitionGroup v-if="d.recommandations.length" tag="ul" name="liste" class="grid gap-3">
+                  <li v-for="r in d.recommandations" :key="r.id"
+                    class="rounded-2xl border bg-white p-4 transition-shadow hover:shadow-pop sm:p-5"
+                    :class="confirmation?.id === r.id
+                      ? (confirmation.decision === 'suivie' ? 'border-azur ring-2 ring-azur/20' : 'border-slate-400 ring-2 ring-slate-200')
+                      : 'border-line'"
+                    @keydown.esc="annulerDecision">
 
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <RouterLink :to="`/tickets/${r.id_ticket}`"
-          class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200">
-          {{ tid(r.id_ticket) }} <Icon name="right" :size="12" />
-        </RouterLink>
-        <time class="text-xs text-slate-400">{{ (void now, ilYa(r.date)) }}</time>
-      </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <RouterLink :to="`/tickets/${r.id_ticket}`"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+                        {{ tid(r.id_ticket) }} <Icon name="right" :size="12" />
+                      </RouterLink>
+                      <time class="text-xs text-slate-400">{{ (void now, ilYa(r.date)) }}</time>
+                    </div>
 
-      <h3 class="break-anywhere mt-2.5 text-[1.02rem] font-semibold leading-snug text-slate-900">{{ r.titre }}</h3>
+                    <h3 class="break-anywhere mt-2.5 text-[1.02rem] font-semibold leading-snug text-slate-900">{{ r.titre }}</h3>
 
-      <p class="break-anywhere mt-1.5 text-[.9375rem] leading-7 text-slate-600"
-        :class="longue(r.texte) && !ouverts.has('c' + r.id) && 'line-clamp-3'">{{ r.texte }}</p>
-      <button v-if="longue(r.texte)" type="button" class="nx-plus mt-1" @click="bascule('c' + r.id)">
-        {{ ouverts.has('c' + r.id) ? 'Voir moins' : 'Voir plus' }}
-      </button>
+                    <p class="break-anywhere mt-1.5 text-[.9375rem] leading-7 text-slate-600"
+                      :class="longue(r.texte) && !ouverts.has('c' + r.id) && 'line-clamp-3'">{{ r.texte }}</p>
+                    <button v-if="longue(r.texte)" type="button" class="nx-plus mt-1" @click="bascule('c' + r.id)">
+                      {{ ouverts.has('c' + r.id) ? 'Voir moins' : 'Voir plus' }}
+                    </button>
 
-      <!-- Actions -->
-      <div v-if="auth.isHautResponsable" class="mt-4 border-t border-line pt-4">
-        <!-- Étape 2 : confirmation dans la carte -->
-        <div v-if="confirmation?.id === r.id" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
-          <p class="text-sm text-slate-700">
-            <template v-if="confirmation.decision === 'suivie'">Marquer comme <b>suivie</b> ? Elle comptera dans l'évaluation de l'agent.</template>
-            <template v-else>Marquer comme <b>rejetée</b> ? Elle sera écartée de la liste.</template>
-          </p>
-          <div class="flex gap-2">
-            <button type="button" class="btn-secondary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" @click="annulerDecision">Annuler</button>
-            <button type="button" class="btn-primary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" autofocus
-              @click="decide(r.id, confirmation.decision)">
-              <Icon :name="deciding.has(r.id) ? 'refresh' : 'check'" :size="14" :class="deciding.has(r.id) && 'animate-spin'" />
-              Confirmer
-            </button>
-          </div>
-        </div>
+                    <!-- Actions -->
+                    <div class="mt-4 border-t border-line pt-4">
+                      <!-- Étape 2 : confirmation dans la carte -->
+                      <div v-if="confirmation?.id === r.id" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
+                        <p class="text-sm text-slate-700">
+                          <template v-if="confirmation.decision === 'suivie'">Marquer comme <b>suivie</b> ? Elle comptera dans l'évaluation de l'agent.</template>
+                          <template v-else>Marquer comme <b>rejetée</b> ? Elle sera écartée de la liste.</template>
+                        </p>
+                        <div class="flex gap-2">
+                          <button type="button" class="btn-secondary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" @click="annulerDecision">Annuler</button>
+                          <button type="button" class="btn-primary btn-sm flex-1 sm:flex-none" :disabled="deciding.has(r.id)" autofocus
+                            @click="decide(r.id, confirmation.decision)">
+                            <Icon :name="deciding.has(r.id) ? 'refresh' : 'check'" :size="14" :class="deciding.has(r.id) && 'animate-spin'" />
+                            Confirmer
+                          </button>
+                        </div>
+                      </div>
 
-        <!-- Étape 1 : choix -->
-        <div v-else class="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <button type="button" class="btn-primary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'suivie')">
-            <Icon name="check" :size="14" /> Suivre
-          </button>
-          <button type="button" class="btn-secondary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'rejetee')">
-            <Icon name="x" :size="14" /> Rejeter
-          </button>
-          <button type="button" class="nx-ask-ia justify-center sm:ml-auto"
-            @click="demander(`Donne-moi ton avis sur la recommandation pour ${tid(r.id_ticket)}.`)">
-            <Icon name="sparkles" :size="12" /> Demander à l'agent
-          </button>
-        </div>
-      </div>
-    </li>
-  </TransitionGroup>
+                      <!-- Étape 1 : choix -->
+                      <div v-else class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <button type="button" class="btn-primary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'suivie')">
+                          <Icon name="check" :size="14" /> Suivre
+                        </button>
+                        <button type="button" class="btn-secondary btn-sm justify-center sm:min-w-28" @click="demanderDecision(r.id, 'rejetee')">
+                          <Icon name="x" :size="14" /> Rejeter
+                        </button>
+                        <button v-if="avecChat" type="button" class="nx-ask-ia justify-center sm:ml-auto"
+                          @click="demander(`Donne-moi ton avis sur la recommandation pour ${tid(r.id_ticket)}.`)">
+                          <Icon name="sparkles" :size="12" /> Demander à l'agent
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                </TransitionGroup>
 
-  <div v-else class="flex flex-col items-center gap-2 py-10 text-center">
-    <span class="grid size-11 place-items-center rounded-full bg-slate-100 text-slate-500"><Icon name="check" :size="20" /></span>
-    <p class="font-medium text-slate-800">Tout est à jour</p>
-    <p class="muted max-w-xs">Aucune recommandation en attente. L'agent vous en proposera de nouvelles dès qu'il détectera quelque chose.</p>
-  </div>
-</template>
+                <div v-else class="flex flex-col items-center gap-2 py-10 text-center">
+                  <span class="grid size-11 place-items-center rounded-full bg-slate-100 text-slate-500"><Icon name="check" :size="20" /></span>
+                  <p class="font-medium text-slate-800">Tout est à jour</p>
+                  <p class="muted max-w-xs">Aucune recommandation en attente. L'agent vous en proposera de nouvelles dès qu'il détectera quelque chose.</p>
+                </div>
+              </template>
             </div>
           </section>
         </template>
       </div>
 
-      <!-- ───── Chat : large, avec l'historique des discussions ───── -->
-      <aside v-if="project.activeId" class="nx-chat-wrap nx-in" :class="chatOuvert && 'is-open'" style="--i: 2">
+      <!-- ───── Chat : réservé aux chefs de projet ───── -->
+      <aside v-if="avecChat" class="nx-chat-wrap nx-in" :class="chatOuvert && 'is-open'" style="--i: 2">
         <AgentChat ref="chat" :expanded="chatLarge" @toggle="chatLarge = !chatLarge" @close="chatOuvert = false" />
       </aside>
     </div>
 
-    <button v-if="project.activeId && !chatOuvert" class="nx-fab" @click="chatOuvert = true"><span class="orb orb-mini !m-0" aria-hidden="true" /> Discuter avec l'agent</button>
+    <button v-if="avecChat && !chatOuvert" class="nx-fab" @click="chatOuvert = true">
+      <span class="orb orb-mini !m-0" aria-hidden="true" /> Discuter avec l'agent
+    </button>
   </div>
 </template>

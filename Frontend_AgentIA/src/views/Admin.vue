@@ -535,7 +535,7 @@ onMounted(load);
           </ul>
         </div>
 
-        <div v-if="auth.isHautResponsable" class="card">
+        <div v-if="auth.isChefDeProjet" class="card">
           <header
             class="flex flex-wrap items-center gap-3 border-b border-line px-6 py-4"
           >

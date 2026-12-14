@@ -289,7 +289,7 @@ const histVisible = computed(() => props.expanded || histOuvert.value)
       </aside>
     </template>
 
-    <div class="nx-chat-main">
+    <div class="nx-chat-main" v-if="auth.isChefDeProjet">
       <header class="nx-chat-h">
         <span class="orb" :class="busy && 'orb-actif'" aria-hidden="true" />
         <div class="t">

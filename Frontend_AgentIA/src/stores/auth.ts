@@ -7,7 +7,7 @@ import { defineStore } from 'pinia'
 try { localStorage.removeItem('token'); localStorage.removeItem('role');localStorage.removeItem('email'); localStorage.removeItem('projet_actif') } catch { /* stockage indisponible */ }
 
 export const useAuthStore = defineStore('auth', () => {
-  const isHautResponsable = computed(() => role.value === 'haut_responsable')
+  const isChefDeProjet = computed(() => role.value === 'chef_de_projet')
   const token = ref<string | null>(sessionStorage.getItem('token'))
   const email = ref<string>(sessionStorage.getItem('email') ?? '')
   const role = ref<string>(sessionStorage.getItem('role') ?? '')
@@ -32,5 +32,5 @@ export const useAuthStore = defineStore('auth', () => {
     sessionStorage.removeItem('role')
     sessionStorage.removeItem('projet_actif')
   }
-  return { token, email, photo, isAuthenticated, role, isHautResponsable, setSession, logout }
+  return { token, email, photo, isAuthenticated, role, isChefDeProjet, setSession, logout }
 })

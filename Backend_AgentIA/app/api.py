@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 from . import affectation
 
+from typing import Literal
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -58,10 +59,10 @@ def _mdp(v: str):
         raise HTTPException(422, f"Le mot de passe doit contenir au moins {MDP_MIN} caractères.")
 
 
-ROLE_HAUT_RESPONSABLE = "haut_responsable"
+ROLE_CHEF_DE_PROJET = "chef_de_projet"
 
 
-def require_haut_responsable(
+def require_chef_de_projet(
     admin=Depends(current_admin),
     db: Session = Depends(get_db),
 ) -> User:
@@ -78,19 +79,9 @@ def require_haut_responsable(
         raise HTTPException(403, "Accès réservé au haut responsable")
     return u
 
-class Login(BaseModel):
-    email: str = Field(max_length=254)
-    mot_de_passe: str = Field(max_length=200)
-
-
-class OubliIn(BaseModel):
-    email: str
-    mot_de_passe: str = Field(min_length=8)
-    confirmation: str
-
 
 @router.get("/auth/est-haut-responsable")
-def est_haut_responsable(
+def est_chef_de_projet(
     admin=Depends(current_admin),
     db: Session = Depends(get_db),
 ):
@@ -102,7 +93,7 @@ def est_haut_responsable(
     return {
         "email": u.email,
         "role": u.role,
-        "est_haut_responsable": u.role == ROLE_HAUT_RESPONSABLE,
+        "est_chef_de_projet": u.role == ROLE_CHEF_DE_PROJET,
     }
 
 @public.post("/auth/mot-de-passe-oublie")
@@ -135,7 +126,7 @@ def login(b: Login, request: Request, db: Session = Depends(get_db)):
         "token": create_token(u.email),
         "email": u.email,
         "role": u.role,
-        "est_haut_responsable": u.role == "haut_responsable",
+        "est_chef_de_projet": u.role == "chef_de_projet",
     }
 
 
@@ -159,7 +150,7 @@ def _limite_inscription(ip: str):
 
 
 @public.post("/auth/inscription")
-def inscription(b: CompteIn, request: Request, db: Session = Depends(get_db)):
+def inscription(b: InscriptionIn, request: Request, db: Session = Depends(get_db)):
     """Crée un compte responsable INACTIF : un responsable doit l'activer (Admin > Comptes)."""
     _limite_inscription(request.client.host if request.client else "?")
     email = _email(b.email)
@@ -169,10 +160,10 @@ def inscription(b: CompteIn, request: Request, db: Session = Depends(get_db)):
     en_attente = db.scalars(select(User).where(User.statut == "en_attente")).all()
     if len(en_attente) >= ATTENTE_MAX:
         raise HTTPException(503, "Trop de demandes en attente. Contactez un responsable.")
-    db.add(User(email=email, password_hash=hash_password(b.mot_de_passe), role="chef_de_projet",
+    db.add(User(email=email, password_hash=hash_password(b.mot_de_passe), role=b.role,
                 actif=False, statut="en_attente"))
     db.commit()
-    log_action(db, f"Demande d'inscription : {email}", "système")
+    log_action(db, f"Demande d'inscription : {email} ({b.role})", "système")
     return {"ok": True}
 
 # ---------------- Comptes responsables : tous les comptes ont exactement les mêmes droits ----------------
@@ -205,6 +196,19 @@ class MotDePasseIn(BaseModel):
 class ActifIn(BaseModel):
     actif: bool
 
+
+class Login(BaseModel):
+    email: str = Field(max_length=254)
+    mot_de_passe: str = Field(max_length=200)
+
+
+class OubliIn(BaseModel):
+    email: str
+    mot_de_passe: str = Field(min_length=8)
+    confirmation: str
+
+class InscriptionIn(CompteIn):
+    role: Literal["membre", "chef_de_projet"]
 
 @public.get("/sante")
 def sante():
@@ -660,7 +664,7 @@ class ValidationCritereIn(BaseModel):
 
 
 @router.put("/tickets/{tid}/criteres/{indice}/validation")
-def valider_critere(tid: int, indice: int, b: ValidationCritereIn, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
+def valider_critere(tid: int, indice: int, b: ValidationCritereIn, u: User = Depends(require_chef_de_projet), db: Session = Depends(get_db)):
     """Coche / décoche un critère d'acceptation (haut responsable). `indice` = position (à partir de 0) dans la liste des critères."""
     try:
         t = crm.get_ticket(tid)
@@ -819,7 +823,7 @@ class EcheanceIn(BaseModel):
 
 
 @router.put("/tickets/{tid}/echeance")
-def changer_echeance(tid: int, b: EcheanceIn, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
+def changer_echeance(tid: int, b: EcheanceIn, u: User = Depends(require_chef_de_projet), db: Session = Depends(get_db)):
     """Décision humaine : seul chemin d'écriture de l'échéance, tracé au journal (ancienne, nouvelle, motif, date, auteur)."""
     try:
         t = crm.get_ticket(tid)
@@ -844,7 +848,7 @@ def changer_echeance(tid: int, b: EcheanceIn, u: User = Depends(require_haut_res
 
 
 @router.post("/tickets/{tid}/cloture")
-def cloturer(tid: int, u: User = Depends(require_haut_responsable), db: Session = Depends(get_db)):
+def cloturer(tid: int, u: User = Depends(require_chef_de_projet), db: Session = Depends(get_db)):
     """Validation de la clôture par le haut responsable connecté : SEUL chemin qui ferme un ticket. Le taux d'avancement
     (même 100 %) et le statut sont indépendants ; ni le CRM, ni le suivi automatique, ni l'agent ne ferment un ticket."""
     try:

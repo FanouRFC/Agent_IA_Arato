@@ -4535,6 +4535,19 @@ button.lf-pas:focus-visible {
   color: #fff;
 }
 
+.nx-split.is-solo {
+  display: block;
+  max-width: 56rem;
+  /* largeur de lecture confortable */
+  margin-inline: auto;
+  /* centre la colonne */
+}
+
+.nx-split.is-solo .nx-col {
+  width: 100%;
+  max-width: none;
+}
+
 /* ── Écrans tactiles : cibles ≥ 44 px, champs ≥ 16 px (évite le zoom iOS), pas d'effets de survol « collants » ── */
 @media (pointer: coarse) {
 
