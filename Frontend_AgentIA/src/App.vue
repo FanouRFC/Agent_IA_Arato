@@ -93,9 +93,9 @@ async function logout() {
 
       <nav class="menu-nav relative flex-1 px-4 pb-2" aria-label="Navigation principale">
         <!-- 1 · Cahier des charges -->
-        <p v-if="auth.isHautResponsable" class="nav-section">Cahier des charges</p>
+        <p v-if="auth.isChefDeProjet" class="nav-section">Cahier des charges</p>
         
-        <RouterLink v-if="auth.isHautResponsable" to="/" class="nav-cta" :aria-current="isActive('/') ? 'page' : undefined">
+        <RouterLink v-if="auth.isChefDeProjet" to="/" class="nav-cta" :aria-current="isActive('/') ? 'page' : undefined">
           <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-white/20"><Icon name="file" :size="18" /></span>
           <span class="min-w-0 flex-1 leading-tight">
             <span class="block text-[15px] font-semibold">Cahier des charges</span>

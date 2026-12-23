@@ -75,7 +75,7 @@ def require_chef_de_projet(
 
     if not u or not u.actif or u.statut != "accepte":
         raise HTTPException(401, "Utilisateur introuvable ou inactif")
-    if u.role != ROLE_HAUT_RESPONSABLE:
+    if u.role != ROLE_CHEF_DE_PROJET:
         raise HTTPException(403, "Accès réservé au haut responsable")
     return u
 

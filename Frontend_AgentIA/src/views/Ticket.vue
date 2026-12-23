@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 /** Lecture seule : ticket fermé OU utilisateur qui n'est pas haut responsable. */
-const peutModifier = computed(() => auth.isHautResponsable)
+const peutModifier = computed(() => auth.isChefDeProjet)
 const verrouille = computed(() => !peutModifier.value || d.value?.ticket?.statut === 'ferme')
 
 const id = Number(useRoute().params.id)
