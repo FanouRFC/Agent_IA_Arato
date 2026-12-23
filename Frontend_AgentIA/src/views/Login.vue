@@ -35,7 +35,12 @@ async function go() {
     });
     auth.setSession(r.token, r.email, r.role);
     project.select(null);
-    await router.push("/");
+    if(auth.isChefDeProjet){
+      await router.push("/");
+    }
+    else{
+      await router.push("/projets");
+    }
   } catch (e: any) {
     err.value = e.message;
   }

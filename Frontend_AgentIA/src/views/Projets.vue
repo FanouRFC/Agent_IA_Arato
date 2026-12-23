@@ -7,10 +7,12 @@ import { useProjectStore, type Projet } from '@/stores/project'
 import Avatar from '@/components/Avatar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import { useAuthStore } from '@/stores/auth'
 
 /* Page de transition : après l'étape globale « Cahier des charges », le responsable choisit le projet dans lequel il entre
    pour la phase de suivi. Aucun projet n'est ouvert par défaut. */
 const router = useRouter()
+const auth = useAuthStore()
 const project = useProjectStore()
 const q = ref('')
 const filtre = ref<'tous' | 'actifs' | 'retard' | 'termines'>('tous')
@@ -62,7 +64,7 @@ function entrer(p: Projet) {
           Le cahier des charges est une étape globale. Le suivi, lui, se fait projet par projet : choisissez celui que vous voulez piloter
           pour retrouver sa situation, son évaluation et son historique.</p>
       </div>
-      <RouterLink to="/" class="btn-secondary"><Icon name="left" :size="15" /> Cahier des charges</RouterLink>
+      <RouterLink v-if="auth.isChefDeProjet" to="/" class="btn-secondary"><Icon name="left" :size="15" /> Cahier des charges</RouterLink>
     </header>
 
     <!-- Recherche et filtres -->
